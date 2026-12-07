@@ -3,7 +3,13 @@ import logging
 import os
 import uuid
 from controllers import process_user_query
-from fastapi import FastAPI
+from doc_extractor import (
+    MAX_FILES,
+    MAX_FILE_SIZE_BYTES,
+    extract_document,
+    validate_upload_metadata,
+)
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from models import (
     CLASSIFIER_MODEL_NAME,
@@ -97,6 +103,49 @@ def default():
 def processQuery(request: Query):
     thread_id = request.thread_id or str(uuid.uuid4())
     return process_user_query(request.query, thread_id)
+
+
+@app.post("/query-with-docs")
+async def processQueryWithDocs(
+    query: str = Form(...),
+    thread_id: str | None = Form(None),
+    files: list[UploadFile] = File(default=[]),
+):
+    clean_query = query.strip()
+    if not clean_query:
+        raise HTTPException(
+            status_code=400,
+            detail="A prompt is required even when documents are attached.",
+        )
+
+    if len(files) > MAX_FILES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"You can submit up to {MAX_FILES} documents at once.",
+        )
+
+    extracted_docs = []
+    for upload in files:
+        try:
+            validate_upload_metadata(upload.filename or "", upload.size)
+            data = await upload.read()
+            if len(data) > MAX_FILE_SIZE_BYTES:
+                raise ValueError(
+                    f"File '{upload.filename}' exceeds the 10MB size limit."
+                )
+            doc = await extract_document(upload.filename or "", data)
+            extracted_docs.append(doc)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        finally:
+            await upload.close()
+
+    resolved_thread_id = thread_id or str(uuid.uuid4())
+    return process_user_query(
+        clean_query,
+        resolved_thread_id,
+        documents=extracted_docs or None,
+    )
 
 
 if __name__ == "__main__":
