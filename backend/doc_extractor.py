@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 import docx
-import fitz
+import pymupdf
 from groq import AsyncGroq
 
 logger = logging.getLogger(__name__)
@@ -100,7 +100,7 @@ async def _ocr_image_with_groq(image_bytes: bytes) -> str:
 
 
 async def _extract_pdf(data: bytes, filename: str) -> dict:
-    pdf_doc = fitz.open(stream=data, filetype="pdf")
+    pdf_doc = pymupdf.open(stream=data, filetype="pdf")
     page_count = len(pdf_doc)
     pages_text = []
     ocr_pages = 0
