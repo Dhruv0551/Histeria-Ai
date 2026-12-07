@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
-import { Send, Trash2, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Send, Trash2, AlertTriangle, RefreshCw, Paperclip, FileText, X } from 'lucide-react';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { MessageBubble } from './components/MessageBubble';
@@ -8,6 +8,16 @@ import { DocsPage } from './components/DocsPage';
 import { checkBackendHealth, streamAgentQuery, API_BASE_URL } from './services/api';
 import './index.css';
 import './neo-style.css';
+
+const MAX_DOC_FILES = 3;
+const MAX_DOC_SIZE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_DOC_EXTENSIONS = ['.pdf', '.txt', '.docx'];
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export default function App() {
   const getInitialView = () => (window.location.hash === '#/docs' ? 'docs' : 'console');
@@ -25,12 +35,15 @@ export default function App() {
     },
   ]);
   const [inputQuery, setInputQuery] = useState('');
+  const [attachedFiles, setAttachedFiles] = useState([]);
+  const [fileError, setFileError] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [activeNode, setActiveNode] = useState(null);
 
   const chatEndRef = useRef(null);
   const textareaRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const checkHealth = async () => {
     const res = await checkBackendHealth();
@@ -97,10 +110,53 @@ export default function App() {
     scrollToBottom();
   }, [messages, activeNode]);
 
+  const handleFileChange = (e) => {
+    const incoming = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (incoming.length === 0) return;
+
+    setFileError('');
+    const next = [...attachedFiles];
+
+    for (const file of incoming) {
+      if (next.length >= MAX_DOC_FILES) {
+        setFileError(`Maximum ${MAX_DOC_FILES} documents allowed per query.`);
+        break;
+      }
+      const lowerName = file.name.toLowerCase();
+      const hasValidExt = ALLOWED_DOC_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+      if (!hasValidExt) {
+        setFileError(`Unsupported file '${file.name}'. Only PDF, TXT, and DOCX are allowed.`);
+        continue;
+      }
+      if (file.size > MAX_DOC_SIZE_BYTES) {
+        setFileError(`File '${file.name}' exceeds the 10MB size limit.`);
+        continue;
+      }
+      if (file.size === 0) {
+        setFileError(`File '${file.name}' is empty.`);
+        continue;
+      }
+      const isDuplicate = next.some((f) => f.name === file.name && f.size === file.size);
+      if (!isDuplicate) {
+        next.push(file);
+      }
+    }
+
+    setAttachedFiles(next);
+  };
+
+  const handleRemoveFile = (index) => {
+    setAttachedFiles((prev) => prev.filter((_, idx) => idx !== index));
+    setFileError('');
+  };
+
   const handleSubmit = async (e) => {
     e?.preventDefault();
     const query = inputQuery.trim();
     if (!query || isStreaming) return;
+
+    const filesToSend = [...attachedFiles];
 
     // Trigger healthcheck on Render whenever query is called
     checkHealth();
@@ -114,6 +170,7 @@ export default function App() {
         id: userMsgId,
         role: 'user',
         content: query,
+        attachments: filesToSend.map((f) => ({ name: f.name, size: f.size })),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
       {
@@ -127,8 +184,10 @@ export default function App() {
 
     setMessages(newMessages);
     setInputQuery('');
+    setAttachedFiles([]);
+    setFileError('');
     setIsStreaming(true);
-    setActiveNode('Initializing LangGraph Agent...');
+    setActiveNode(filesToSend.length > 0 ? 'Extracting & Analyzing Documents...' : 'Initializing LangGraph Agent...');
 
     try {
       await streamAgentQuery(query, {
@@ -221,7 +280,7 @@ export default function App() {
             )
           );
         },
-      });
+      }, filesToSend);
     } catch (err) {
       setIsStreaming(false);
       setActiveNode(null);
@@ -432,14 +491,147 @@ export default function App() {
                   backgroundColor: '#ffffff',
                 }}
               >
+                {fileError && (
+                  <div
+                    className="neo-box bg-neo-pink"
+                    style={{
+                      marginBottom: '0.75rem',
+                      padding: '0.5rem 0.75rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      color: '#fff',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <AlertTriangle size={15} />
+                      <span>{fileError}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFileError('')}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#fff',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                )}
+
+                {attachedFiles.length > 0 && (
+                  <div
+                    style={{
+                      marginBottom: '0.75rem',
+                      padding: '0.6rem 0.75rem',
+                      backgroundColor: '#f4f4f0',
+                      border: '2px solid #0d0d0d',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <span className="neo-badge bg-neo-cyan" style={{ fontSize: '0.68rem' }}>
+                      DOCS: {attachedFiles.length}/{MAX_DOC_FILES}
+                    </span>
+                    {attachedFiles.map((file, idx) => (
+                      <div
+                        key={`${file.name}-${file.size}`}
+                        className="neo-badge bg-white"
+                        style={{
+                          fontSize: '0.72rem',
+                          textTransform: 'none',
+                          gap: '0.4rem',
+                        }}
+                      >
+                        <FileText size={13} />
+                        <span>{file.name}</span>
+                        <span style={{ opacity: 0.65, fontFamily: 'var(--font-mono)' }}>
+                          ({formatBytes(file.size)})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveFile(idx)}
+                          disabled={isStreaming}
+                          title="Remove document"
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            cursor: 'pointer',
+                            padding: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ))}
+                    {!inputQuery.trim() && (
+                      <span
+                        className="neo-badge bg-neo-yellow"
+                        style={{ fontSize: '0.66rem', marginLeft: 'auto' }}
+                      >
+                        PROMPT REQUIRED TO RESEARCH DOCS
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.75rem' }}>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.txt,.docx"
+                    multiple
+                    onChange={handleFileChange}
+                    style={{ display: 'none' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isStreaming || attachedFiles.length >= MAX_DOC_FILES}
+                    className="neo-btn bg-neo-cyan"
+                    title="Attach up to 3 PDF, TXT, or DOCX files (max 10MB each)"
+                    style={{
+                      padding: '0 0.9rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.15rem',
+                      minWidth: '72px',
+                    }}
+                  >
+                    <Paperclip size={17} />
+                    <span
+                      style={{
+                        fontSize: '0.62rem',
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 800,
+                      }}
+                    >
+                      {attachedFiles.length}/{MAX_DOC_FILES}
+                    </span>
+                  </button>
+
                   <div style={{ flex: 1, position: 'relative' }}>
                     <textarea
                       ref={textareaRef}
                       value={inputQuery}
                       onChange={(e) => setInputQuery(e.target.value)}
                       onKeyDown={handleKeyDown}
-                      placeholder="Dispatch query or instruction to the agent (Shift+Enter for newline)..."
+                      placeholder={
+                        attachedFiles.length > 0
+                          ? 'Prompt required: what do you want to research from your attached docs?'
+                          : 'Dispatch query or instruction to the agent (Shift+Enter for newline)...'
+                      }
                       rows={2}
                       disabled={isStreaming}
                       className="neo-input"
