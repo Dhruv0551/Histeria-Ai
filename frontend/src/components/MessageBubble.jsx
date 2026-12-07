@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, User, Wrench, Copy, Check } from 'lucide-react';
+import { Bot, User, Wrench, Copy, Check, FileText } from 'lucide-react';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { ResearchDossier } from './ResearchDossier';
 import { extractReportFromText } from '../services/dossierParser';
@@ -67,6 +67,28 @@ export function MessageBubble({ message }) {
           position: 'relative',
         }}
       >
+        {isUser && Array.isArray(message.attachments) && message.attachments.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '0.4rem',
+              marginBottom: '0.65rem',
+            }}
+          >
+            {message.attachments.map((doc) => (
+              <span
+                key={`${doc.name}-${doc.size}`}
+                className="neo-badge bg-white"
+                style={{ fontSize: '0.7rem', textTransform: 'none' }}
+              >
+                <FileText size={12} />
+                <span>{doc.name}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
         {/* Active Tool Execution Telemetry */}
         {!isUser && message.toolUpdates && message.toolUpdates.length > 0 && (
           <div
