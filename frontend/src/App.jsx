@@ -325,7 +325,9 @@ export default function App() {
         maxWidth: '1360px',
         margin: '0 auto',
         padding: '1rem',
-        minHeight: '100vh',
+        ...(currentView === 'docs'
+          ? { minHeight: '100vh' }
+          : { height: '100vh', overflow: 'hidden' }),
         display: 'flex',
         flexDirection: 'column',
       }}
@@ -382,6 +384,7 @@ export default function App() {
               display: 'flex',
               gap: '1.25rem',
               flex: 1,
+              minHeight: 0,
               alignItems: 'stretch',
               flexDirection: 'row',
             }}
@@ -399,6 +402,7 @@ export default function App() {
               className="neo-box-xl bg-white"
               style={{
                 flex: 1,
+                minHeight: 0,
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
@@ -469,13 +473,12 @@ export default function App() {
               <div
                 style={{
                   flex: 1,
+                  minHeight: 0,
                   overflowY: 'auto',
                   padding: '1.5rem',
                   backgroundColor: '#faf8f2',
                   display: 'flex',
                   flexDirection: 'column',
-                  minHeight: '440px',
-                  maxHeight: 'calc(100vh - 340px)',
                 }}
               >
                 {messages.map((message) => (
@@ -486,6 +489,7 @@ export default function App() {
 
               <footer
                 style={{
+                  flexShrink: 0,
                   padding: '1.25rem',
                   borderTop: '3px solid #0d0d0d',
                   backgroundColor: '#ffffff',

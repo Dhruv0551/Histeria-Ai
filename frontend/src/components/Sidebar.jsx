@@ -32,6 +32,7 @@ export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
         gap: '1.25rem',
         padding: '1.25rem',
         alignSelf: 'stretch',
+        overflowY: 'auto',
       }}
     >
       <div
