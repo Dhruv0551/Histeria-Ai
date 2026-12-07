@@ -1,5 +1,5 @@
 import React from 'react';
-import { Terminal, Zap, Search, Activity, Cpu } from 'lucide-react';
+import { Terminal, Zap, Search, Activity, Cpu, FileText } from 'lucide-react';
 
 export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
   const samplePrompts = [
@@ -118,6 +118,26 @@ export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.8rem' }}>ReAct Cycle</div>
                 <div style={{ fontSize: '0.68rem', color: '#666' }}>Reasoning & Action Loop</div>
+              </div>
+            </div>
+            <span className="neo-badge bg-neo-lime" style={{ fontSize: '0.65rem' }}>READY</span>
+          </div>
+
+          <div
+            className="neo-box"
+            style={{
+              padding: '0.6rem 0.8rem',
+              backgroundColor: '#f3fff3',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <FileText size={15} color="#0d0d0d" />
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.8rem' }}>doc_extractor</div>
+                <div style={{ fontSize: '0.68rem', color: '#666' }}>PDF, DOCX, TXT & Scan OCR</div>
               </div>
             </div>
             <span className="neo-badge bg-neo-lime" style={{ fontSize: '0.65rem' }}>READY</span>
