@@ -43,18 +43,41 @@ export async function checkBackendHealth(targetUrl = API_BASE_URL) {
   }
 }
 
-export async function streamAgentQuery(query, { onToken, onResult, onStatus, onDone, onError }) {
+export async function streamAgentQuery(query, { onToken, onResult, onStatus, onDone, onError }, files = []) {
   try {
-    const response = await fetch(`${API_BASE_URL}/query`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ query }),
-    });
+    const hasFiles = Array.isArray(files) && files.length > 0;
+    let response;
+
+    if (hasFiles) {
+      const formData = new FormData();
+      formData.append('query', query);
+      for (const file of files) {
+        formData.append('files', file);
+      }
+      response = await fetch(`${API_BASE_URL}/query-with-docs`, {
+        method: 'POST',
+        body: formData,
+      });
+    } else {
+      response = await fetch(`${API_BASE_URL}/query`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ query }),
+      });
+    }
 
     if (!response.ok) {
-      throw new Error(`Server responded with status ${response.status}: ${response.statusText}`);
+      let detail = `Server responded with status ${response.status}: ${response.statusText}`;
+      try {
+        const errData = await response.json();
+        if (errData?.detail) {
+          detail = typeof errData.detail === 'string' ? errData.detail : JSON.stringify(errData.detail);
+        }
+      } catch {
+      }
+      throw new Error(detail);
     }
 
     const reader = response.body.getReader();
