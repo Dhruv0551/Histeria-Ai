@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import uuid
+from doc_extractor import format_documents_context
 from fastapi.responses import StreamingResponse
 from langchain.agents import create_agent
 from langchain.messages import HumanMessage, SystemMessage
@@ -10,6 +11,7 @@ from models import classifier_model, groq_model, research_model
 from prompts import (
     CLASSIFIER_PROMPT,
     DIRECT_ANSWER_PROMPT,
+    DOCUMENT_RESEARCH_PROMPT,
     FORMATTER_PROMPT,
     RESEARCH_AGENT_PROMPT,
 )
@@ -24,6 +26,13 @@ checkpointer = InMemorySaver()
 research_agent = create_agent(
     model=research_model,
     system_prompt=RESEARCH_AGENT_PROMPT,
+    tools=Tools,
+    checkpointer=checkpointer,
+)
+
+doc_research_agent = create_agent(
+    model=research_model,
+    system_prompt=DOCUMENT_RESEARCH_PROMPT,
     tools=Tools,
     checkpointer=checkpointer,
 )
@@ -127,7 +136,11 @@ async def classify_query(query: str) -> QueryClassification:
         )
 
 
-async def run_research_agent(classification: QueryClassification, thread_id: str):
+async def run_research_agent(
+    classification: QueryClassification,
+    thread_id: str,
+    documents: list[dict] | None = None,
+):
     research_thread_id = f"{thread_id}_{uuid.uuid4().hex[:8]}"
     recursion_limit = _RECURSION_LIMITS.get(classification.complexity, 50)
     config = {
@@ -135,14 +148,24 @@ async def run_research_agent(classification: QueryClassification, thread_id: str
         "recursion_limit": recursion_limit,
     }
 
-    directive_message = (
-        f"[Research Directive]\n{classification.research_directive}\n\n"
-        f"[Original Query]\n{classification.original_query}"
-    )
+    if documents:
+        docs_context = format_documents_context(documents)
+        directive_message = (
+            f"[Research Directive]\n{classification.research_directive}\n\n"
+            f"[Original Query]\n{classification.original_query}\n\n"
+            f"[Submitted Documents]\n{docs_context}"
+        )
+        agent = doc_research_agent
+    else:
+        directive_message = (
+            f"[Research Directive]\n{classification.research_directive}\n\n"
+            f"[Original Query]\n{classification.original_query}"
+        )
+        agent = research_agent
 
     status_events = []
     try:
-        async for mode, chunk in research_agent.astream(
+        async for mode, chunk in agent.astream(
             {"messages": [HumanMessage(content=directive_message)]},
             config=config,
             stream_mode=["updates"],
@@ -170,7 +193,7 @@ async def run_research_agent(classification: QueryClassification, thread_id: str
             status_events.append(sse_event("status", "Recovering findings…"))
 
     try:
-        final_state = await research_agent.aget_state(config)
+        final_state = await agent.aget_state(config)
         all_messages = final_state.values.get("messages", []) if final_state else []
     except Exception as state_err:
         logger.warning("Could not read agent state: %s", state_err)
@@ -313,7 +336,11 @@ def format_error_message(exc: Exception) -> str:
     return f"Execution Error ({type(exc).__name__}): {exc}"
 
 
-async def stream_user_query(query: str, thread_id: str):
+async def stream_user_query(
+    query: str,
+    thread_id: str,
+    documents: list[dict] | None = None,
+):
     try:
         groq_key = os.getenv("GROQ_API_KEY", "").strip()
         if not groq_key or groq_key == "MISSING_GROQ_API_KEY":
@@ -328,6 +355,9 @@ async def stream_user_query(query: str, thread_id: str):
             yield sse_event("done")
             return
 
+        if documents:
+            yield sse_event("status", f"Analyzing {len(documents)} submitted document(s)…")
+
         yield sse_event("status", "Classifying query…")
         classification = await classify_query(query)
         yield sse_event(
@@ -335,15 +365,15 @@ async def stream_user_query(query: str, thread_id: str):
             {
                 "intent": classification.intent,
                 "complexity": classification.complexity,
-                "needs_tools": classification.needs_tools,
+                "needs_tools": True if documents else classification.needs_tools,
             },
         )
 
         yield sse_event("status", "Starting research…")
 
-        if classification.needs_tools:
+        if documents or classification.needs_tools:
             research_transcript, research_events = await run_research_agent(
-                classification, thread_id
+                classification, thread_id, documents=documents
             )
             for event in research_events:
                 yield event
@@ -389,9 +419,13 @@ async def stream_user_query(query: str, thread_id: str):
         yield sse_event("done")
 
 
-def process_user_query(query: str, thread_id: str):
+def process_user_query(
+    query: str,
+    thread_id: str,
+    documents: list[dict] | None = None,
+):
     return StreamingResponse(
-        stream_user_query(query, thread_id),
+        stream_user_query(query, thread_id, documents=documents),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
