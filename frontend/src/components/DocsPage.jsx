@@ -130,7 +130,7 @@ while (true) {
                 fontSize: '0.72rem',
                 fontWeight: 800,
                 letterSpacing: '0.12em',
-                color: '#666',
+                color: 'var(--text-muted)',
                 fontFamily: 'var(--font-mono)',
               }}
             >
@@ -180,7 +180,7 @@ while (true) {
               style={{
                 fontSize: '0.8rem',
                 padding: '0.55rem 1rem',
-                boxShadow: isActive ? '4px 4px 0px #0d0d0d' : '2px 2px 0px #0d0d0d',
+                boxShadow: isActive ? '4px 4px 0px var(--neo-shadow)' : '2px 2px 0px var(--neo-shadow)',
               }}
             >
               <Icon size={15} />
@@ -198,7 +198,8 @@ while (true) {
             <div
               style={{
                 backgroundColor: '#ffee00',
-                borderBottom: '3px solid #0d0d0d',
+                color: '#0d0d0d',
+                borderBottom: '3px solid var(--neo-border)',
                 padding: '0.75rem 1.25rem',
                 display: 'flex',
                 alignItems: 'center',
@@ -221,7 +222,7 @@ while (true) {
             </div>
 
             <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <p style={{ fontSize: '0.88rem', color: '#333', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 Returns operational telemetry, LLM configuration status for Groq and Tavily, and active model names. Used by Render health probes and the frontend connection monitor.
               </p>
 
@@ -229,7 +230,7 @@ while (true) {
               <div
                 className="neo-box"
                 style={{
-                  backgroundColor: '#faf8f2',
+                  backgroundColor: 'var(--surface-alt)',
                   padding: '1rem',
                   display: 'flex',
                   flexDirection: 'column',
@@ -238,10 +239,10 @@ while (true) {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <div style={{ fontWeight: 800, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Activity size={16} color="#0d0d0d" />
+                    <Activity size={16} />
                     <span>INTERACTIVE RENDER HEALTHCHECK PROBE</span>
                   </div>
-                  <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: '#666' }}>
+                  <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
                     Target: {targetUrl}
                   </div>
                 </div>
@@ -253,7 +254,7 @@ while (true) {
                     onChange={(e) => setTargetUrl(e.target.value)}
                     placeholder="https://histeria-ai.onrender.com"
                     className="neo-input"
-                    style={{ flex: 1, minWidth: '240px', padding: '0.5rem 0.8rem', fontSize: '0.85rem' }}
+                    style={{ flex: 1, minWidth: 'min(100%, 240px)', padding: '0.5rem 0.8rem', fontSize: '0.85rem' }}
                   />
                   <button
                     onClick={handleTestHealth}
@@ -270,8 +271,8 @@ while (true) {
                   <div
                     style={{
                       marginTop: '0.5rem',
-                      border: '2px solid #0d0d0d',
-                      backgroundColor: healthResult.ok ? '#f0fdf4' : '#fef2f2',
+                      border: '2px solid var(--neo-border)',
+                      backgroundColor: healthResult.ok ? 'var(--surface-green)' : 'var(--surface-pink)',
                       padding: '0.8rem',
                     }}
                   >
@@ -322,7 +323,8 @@ while (true) {
             <div
               style={{
                 backgroundColor: '#00f0ff',
-                borderBottom: '3px solid #0d0d0d',
+                color: '#0d0d0d',
+                borderBottom: '3px solid var(--neo-border)',
                 padding: '0.75rem 1.25rem',
                 display: 'flex',
                 alignItems: 'center',
@@ -345,7 +347,7 @@ while (true) {
             </div>
 
             <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <p style={{ fontSize: '0.88rem', color: '#333', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 Streams the execution of the LangGraph autonomous research loop. Emits token-by-token synthesis, tool state changes (Tavily search, BS4 scraper), and returns a final structured research dossier.
               </p>
 
@@ -405,7 +407,7 @@ while (true) {
               <div
                 className="neo-box"
                 style={{
-                  backgroundColor: '#fffae0',
+                  backgroundColor: 'var(--blockquote-bg)',
                   padding: '1rem',
                   display: 'flex',
                   flexDirection: 'column',
@@ -415,31 +417,31 @@ while (true) {
                 <div style={{ fontWeight: 900, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <Zap size={16} /> SSE STREAMING EVENT SPECIFICATION
                 </div>
-                <div style={{ fontSize: '0.8rem', color: '#333', lineHeight: 1.5 }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
                   The response is an HTTP 200 stream with <code>Content-Type: text/event-stream</code>. Each chunk is a double-newline delimited line formatted as <code>data: {`{"type": "...", "content": ...}`}</code>:
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem', marginTop: '0.4rem' }}>
-                  <div className="neo-box" style={{ padding: '0.6rem', backgroundColor: '#fff' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '0.6rem', marginTop: '0.4rem' }}>
+                  <div className="neo-box" style={{ padding: '0.6rem', backgroundColor: 'var(--surface)' }}>
                     <span className="neo-badge bg-neo-cyan" style={{ fontSize: '0.68rem' }}>status</span>
-                    <p style={{ fontSize: '0.75rem', marginTop: '0.3rem', color: '#444' }}>
+                    <p style={{ fontSize: '0.75rem', marginTop: '0.3rem', color: 'var(--text-muted)' }}>
                       Graph transitions, e.g. <code>Classifying query...</code> or <code>tavily_search</code>.
                     </p>
                   </div>
-                  <div className="neo-box" style={{ padding: '0.6rem', backgroundColor: '#fff' }}>
+                  <div className="neo-box" style={{ padding: '0.6rem', backgroundColor: 'var(--surface)' }}>
                     <span className="neo-badge bg-neo-lime" style={{ fontSize: '0.68rem' }}>token</span>
-                    <p style={{ fontSize: '0.75rem', marginTop: '0.3rem', color: '#444' }}>
+                    <p style={{ fontSize: '0.75rem', marginTop: '0.3rem', color: 'var(--text-muted)' }}>
                       Streaming LLM text chunks emitted progressively during direct synthesis.
                     </p>
                   </div>
-                  <div className="neo-box" style={{ padding: '0.6rem', backgroundColor: '#fff' }}>
+                  <div className="neo-box" style={{ padding: '0.6rem', backgroundColor: 'var(--surface)' }}>
                     <span className="neo-badge bg-neo-purple" style={{ fontSize: '0.68rem', color: '#fff' }}>result</span>
-                    <p style={{ fontSize: '0.75rem', marginTop: '0.3rem', color: '#444' }}>
+                    <p style={{ fontSize: '0.75rem', marginTop: '0.3rem', color: 'var(--text-muted)' }}>
                       Complete structured research dossier conforming to <code>ResponseFormat</code> schema.
                     </p>
                   </div>
-                  <div className="neo-box" style={{ padding: '0.6rem', backgroundColor: '#fff' }}>
+                  <div className="neo-box" style={{ padding: '0.6rem', backgroundColor: 'var(--surface)' }}>
                     <span className="neo-badge bg-neo-pink" style={{ fontSize: '0.68rem', color: '#fff' }}>error / done</span>
-                    <p style={{ fontSize: '0.75rem', marginTop: '0.3rem', color: '#444' }}>
+                    <p style={{ fontSize: '0.75rem', marginTop: '0.3rem', color: 'var(--text-muted)' }}>
                       Terminal signals indicating stream completion or captured exceptions.
                     </p>
                   </div>
@@ -457,48 +459,48 @@ while (true) {
             <h2 style={{ fontSize: '1.3rem', fontWeight: 900, marginBottom: '0.3rem' }}>
               AUTONOMOUS REACT RESEARCH ENGINE
             </h2>
-            <p style={{ fontSize: '0.88rem', color: '#555' }}>
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
               Unlike static chatbots, Histeria-AI executes an iterative Action → Observation → Reflection loop orchestrated with LangGraph and Groq LPU inference.
             </p>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
-            <div className="neo-box" style={{ padding: '1rem', backgroundColor: '#faf8f2' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '1rem' }}>
+            <div className="neo-box" style={{ padding: '1rem', backgroundColor: 'var(--surface-alt)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
                 <span className="neo-badge bg-neo-yellow">STAGE 1</span>
                 <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>Intent Classification</span>
               </div>
-              <p style={{ fontSize: '0.78rem', color: '#444', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 Categorizes query into <code>factual</code>, <code>research</code>, <code>comparison</code>, <code>creative</code>, or <code>conversational</code>. Bypasses web scraping for conversational queries to ensure sub-second response times.
               </p>
             </div>
 
-            <div className="neo-box" style={{ padding: '1rem', backgroundColor: '#faf8f2' }}>
+            <div className="neo-box" style={{ padding: '1rem', backgroundColor: 'var(--surface-alt)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
                 <span className="neo-badge bg-neo-cyan">STAGE 2</span>
                 <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>Adaptive Recursion</span>
               </div>
-              <p style={{ fontSize: '0.78rem', color: '#444', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 Scales maximum tool recursion depth dynamically according to query complexity (<code>simple: 25</code>, <code>moderate: 50</code>, <code>complex: 100</code> steps). Self-terminates when sufficient evidence is accumulated.
               </p>
             </div>
 
-            <div className="neo-box" style={{ padding: '1rem', backgroundColor: '#faf8f2' }}>
+            <div className="neo-box" style={{ padding: '1rem', backgroundColor: 'var(--surface-alt)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
                 <span className="neo-badge bg-neo-lime">STAGE 3</span>
                 <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>Multi-Source Tools</span>
               </div>
-              <p style={{ fontSize: '0.78rem', color: '#444', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 <strong>tavily_search</strong> extracts real-time web results. <strong>get_data_from_url</strong> performs deep BeautifulSoup DOM extraction (up to 12k clean chars) with anti-boilerplate filters.
               </p>
             </div>
 
-            <div className="neo-box" style={{ padding: '1rem', backgroundColor: '#faf8f2' }}>
+            <div className="neo-box" style={{ padding: '1rem', backgroundColor: 'var(--surface-alt)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
                 <span className="neo-badge bg-neo-purple" style={{ color: '#fff' }}>STAGE 4</span>
                 <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>Pydantic Synthesis</span>
               </div>
-              <p style={{ fontSize: '0.78rem', color: '#444', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 Strict JSON synthesis guarantees the final report conforms to <code>ResponseFormat</code> with verified citations, bold takeaways, and explicit limitations.
               </p>
             </div>
@@ -513,7 +515,7 @@ while (true) {
             <h2 style={{ fontSize: '1.3rem', fontWeight: 900, marginBottom: '0.3rem' }}>
               PYDANTIC RESPONSEFORMAT SPECIFICATION
             </h2>
-            <p style={{ fontSize: '0.88rem', color: '#555' }}>
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
               All research investigations return structured objects validated against Pydantic models.
             </p>
           </div>
@@ -559,7 +561,7 @@ class ResponseFormat(BaseModel):
             <h2 style={{ fontSize: '1.3rem', fontWeight: 900, marginBottom: '0.3rem' }}>
               RENDER PRODUCTION DEPLOYMENT NOTES
             </h2>
-            <p style={{ fontSize: '0.88rem', color: '#555' }}>
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
               Production infrastructure topology, sleep cycle behaviors, and environment configurations.
             </p>
           </div>
@@ -576,20 +578,20 @@ class ResponseFormat(BaseModel):
             </p>
           </div>
 
-          <div className="neo-box" style={{ padding: '1rem', backgroundColor: '#faf8f2' }}>
+          <div className="neo-box" style={{ padding: '1rem', backgroundColor: 'var(--surface-alt)' }}>
             <h3 style={{ fontSize: '0.95rem', fontWeight: 900, marginBottom: '0.5rem' }}>
               Live URLs & Endpoints
             </h3>
-            <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.82rem', fontFamily: 'var(--font-mono)' }}>
+            <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.82rem', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
               <li>
                 <strong>API Host:</strong>{' '}
-                <a href="https://histeria-ai.onrender.com/" target="_blank" rel="noreferrer" style={{ color: '#0d0d0d', textDecoration: 'underline' }}>
+                <a href="https://histeria-ai.onrender.com/" target="_blank" rel="noreferrer" style={{ color: 'var(--text-main)', textDecoration: 'underline' }}>
                   https://histeria-ai.onrender.com
                 </a>
               </li>
               <li>
                 <strong>Health Probe:</strong>{' '}
-                <a href="https://histeria-ai.onrender.com/" target="_blank" rel="noreferrer" style={{ color: '#0d0d0d', textDecoration: 'underline' }}>
+                <a href="https://histeria-ai.onrender.com/" target="_blank" rel="noreferrer" style={{ color: 'var(--text-main)', textDecoration: 'underline' }}>
                   https://histeria-ai.onrender.com/
                 </a>
               </li>
@@ -598,7 +600,7 @@ class ResponseFormat(BaseModel):
               </li>
               <li>
                 <strong>Frontend:</strong>{' '}
-                <a href="https://histeria-ai.vercel.app" target="_blank" rel="noreferrer" style={{ color: '#0d0d0d', textDecoration: 'underline' }}>
+                <a href="https://histeria-ai.vercel.app" target="_blank" rel="noreferrer" style={{ color: 'var(--text-main)', textDecoration: 'underline' }}>
                   https://histeria-ai.vercel.app
                 </a>
               </li>

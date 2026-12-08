@@ -129,9 +129,9 @@ export function ResearchDossier({ report, rawContent }) {
       {answer && (
         <div
           style={{
-            border: '2px solid #0d0d0d',
-            boxShadow: '4px 4px 0px #0d0d0d',
-            backgroundColor: '#ffffff',
+            border: '2px solid var(--neo-border)',
+            boxShadow: '4px 4px 0px var(--neo-shadow)',
+            backgroundColor: 'var(--surface)',
             padding: '1.1rem 1.3rem',
           }}
         >
@@ -142,10 +142,10 @@ export function ResearchDossier({ report, rawContent }) {
               gap: '0.45rem',
               marginBottom: '0.75rem',
               paddingBottom: '0.4rem',
-              borderBottom: '2px solid #0d0d0d',
+              borderBottom: '2px solid var(--neo-border)',
             }}
           >
-            <Sparkles size={16} color="#0d0d0d" style={{ strokeWidth: 2.5 }} />
+            <Sparkles size={16} style={{ strokeWidth: 2.5 }} />
             <h4
               style={{
                 fontFamily: 'var(--font-display)',
@@ -153,7 +153,7 @@ export function ResearchDossier({ report, rawContent }) {
                 fontSize: '0.85rem',
                 textTransform: 'uppercase',
                 letterSpacing: '0.05em',
-                color: '#0d0d0d',
+                color: 'var(--text-main)',
                 margin: 0,
               }}
             >
@@ -165,7 +165,7 @@ export function ResearchDossier({ report, rawContent }) {
             style={{
               fontSize: '0.97rem',
               lineHeight: 1.7,
-              color: '#1a1a1a',
+              color: 'var(--text-main)',
             }}
           >
             <MarkdownRenderer content={answer} />
@@ -177,9 +177,9 @@ export function ResearchDossier({ report, rawContent }) {
       {key_points && key_points.length > 0 && (
         <div
           style={{
-            border: '2px solid #0d0d0d',
-            boxShadow: '4px 4px 0px #0d0d0d',
-            backgroundColor: '#ffffff',
+            border: '2px solid var(--neo-border)',
+            boxShadow: '4px 4px 0px var(--neo-shadow)',
+            backgroundColor: 'var(--surface)',
             padding: '1.1rem 1.3rem',
           }}
         >
@@ -190,11 +190,13 @@ export function ResearchDossier({ report, rawContent }) {
               justifyContent: 'space-between',
               marginBottom: '0.85rem',
               paddingBottom: '0.4rem',
-              borderBottom: '2px solid #0d0d0d',
+              borderBottom: '2px solid var(--neo-border)',
+              flexWrap: 'wrap',
+              gap: '0.4rem',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <CheckCircle2 size={16} color="#0d0d0d" style={{ strokeWidth: 2.5 }} />
+              <CheckCircle2 size={16} style={{ strokeWidth: 2.5 }} />
               <h4
                 style={{
                   fontFamily: 'var(--font-display)',
@@ -202,7 +204,7 @@ export function ResearchDossier({ report, rawContent }) {
                   fontSize: '0.85rem',
                   textTransform: 'uppercase',
                   letterSpacing: '0.05em',
-                  color: '#0d0d0d',
+                  color: 'var(--text-main)',
                   margin: 0,
                 }}
               >
@@ -225,9 +227,9 @@ export function ResearchDossier({ report, rawContent }) {
                     alignItems: 'flex-start',
                     gap: '0.75rem',
                     padding: '0.75rem 0.9rem',
-                    backgroundColor: '#faf8f2',
-                    border: '2px solid #0d0d0d',
-                    boxShadow: '2px 2px 0px #0d0d0d',
+                    backgroundColor: 'var(--surface-alt)',
+                    border: '2px solid var(--neo-border)',
+                    boxShadow: '2px 2px 0px var(--neo-shadow)',
                   }}
                 >
                   <span
@@ -246,8 +248,9 @@ export function ResearchDossier({ report, rawContent }) {
                     style={{
                       fontSize: '0.92rem',
                       lineHeight: 1.55,
-                      color: '#1a1a1a',
+                      color: 'var(--text-main)',
                       flex: 1,
+                      minWidth: 0,
                     }}
                   >
                     <InlineMarkdown text={point} />
@@ -263,9 +266,9 @@ export function ResearchDossier({ report, rawContent }) {
       {sources && sources.length > 0 && (
         <div
           style={{
-            border: '2px solid #0d0d0d',
-            boxShadow: '4px 4px 0px #0d0d0d',
-            backgroundColor: '#ffffff',
+            border: '2px solid var(--neo-border)',
+            boxShadow: '4px 4px 0px var(--neo-shadow)',
+            backgroundColor: 'var(--surface)',
             padding: '1.1rem 1.3rem',
           }}
         >
@@ -276,11 +279,13 @@ export function ResearchDossier({ report, rawContent }) {
               justifyContent: 'space-between',
               marginBottom: '0.85rem',
               paddingBottom: '0.4rem',
-              borderBottom: '2px solid #0d0d0d',
+              borderBottom: '2px solid var(--neo-border)',
+              flexWrap: 'wrap',
+              gap: '0.4rem',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <BookOpen size={16} color="#0d0d0d" style={{ strokeWidth: 2.5 }} />
+              <BookOpen size={16} style={{ strokeWidth: 2.5 }} />
               <h4
                 style={{
                   fontFamily: 'var(--font-display)',
@@ -288,7 +293,7 @@ export function ResearchDossier({ report, rawContent }) {
                   fontSize: '0.85rem',
                   textTransform: 'uppercase',
                   letterSpacing: '0.05em',
-                  color: '#0d0d0d',
+                  color: 'var(--text-main)',
                   margin: 0,
                 }}
               >
@@ -303,7 +308,7 @@ export function ResearchDossier({ report, rawContent }) {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
               gap: '0.75rem',
             }}
           >
@@ -317,21 +322,21 @@ export function ResearchDossier({ report, rawContent }) {
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                     padding: '0.85rem 1rem',
-                    backgroundColor: '#faf8f2',
-                    border: '2px solid #0d0d0d',
-                    boxShadow: '3px 3px 0px #0d0d0d',
+                    backgroundColor: 'var(--surface-alt)',
+                    border: '2px solid var(--neo-border)',
+                    boxShadow: '3px 3px 0px var(--neo-shadow)',
                     gap: '0.55rem',
                   }}
                 >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <Globe size={12} color="#555" />
+                      <Globe size={12} color="var(--text-muted)" />
                       <span
                         style={{
                           fontFamily: 'var(--font-mono)',
                           fontSize: '0.7rem',
                           fontWeight: 700,
-                          color: '#444',
+                          color: 'var(--text-muted)',
                           textTransform: 'lowercase',
                         }}
                       >
@@ -346,7 +351,7 @@ export function ResearchDossier({ report, rawContent }) {
                       style={{
                         fontWeight: 800,
                         fontSize: '0.88rem',
-                        color: '#0d0d0d',
+                        color: 'var(--text-main)',
                         textDecoration: 'none',
                         lineHeight: 1.35,
                       }}
@@ -360,9 +365,9 @@ export function ResearchDossier({ report, rawContent }) {
                         style={{
                           fontSize: '0.78rem',
                           lineHeight: 1.4,
-                          color: '#555',
+                          color: 'var(--text-muted)',
                           fontStyle: 'italic',
-                          borderLeft: '2px solid #0d0d0d',
+                          borderLeft: '2px solid var(--neo-border)',
                           paddingLeft: '0.45rem',
                           marginTop: '0.2rem',
                         }}
@@ -404,9 +409,9 @@ export function ResearchDossier({ report, rawContent }) {
       {limitations && limitations.length > 0 && (
         <div
           style={{
-            border: '2px solid #0d0d0d',
-            boxShadow: '4px 4px 0px #0d0d0d',
-            backgroundColor: '#fffae0',
+            border: '2px solid var(--neo-border)',
+            boxShadow: '4px 4px 0px var(--neo-shadow)',
+            backgroundColor: 'var(--blockquote-bg)',
             padding: '1rem 1.3rem',
           }}
         >
@@ -417,10 +422,10 @@ export function ResearchDossier({ report, rawContent }) {
               gap: '0.45rem',
               marginBottom: '0.65rem',
               paddingBottom: '0.35rem',
-              borderBottom: '2px dashed #0d0d0d',
+              borderBottom: '2px dashed var(--neo-border)',
             }}
           >
-            <AlertCircle size={15} color="#0d0d0d" style={{ strokeWidth: 2.5 }} />
+            <AlertCircle size={15} style={{ strokeWidth: 2.5 }} />
             <h4
               style={{
                 fontFamily: 'var(--font-display)',
@@ -428,7 +433,7 @@ export function ResearchDossier({ report, rawContent }) {
                 fontSize: '0.82rem',
                 textTransform: 'uppercase',
                 letterSpacing: '0.05em',
-                color: '#0d0d0d',
+                color: 'var(--text-main)',
                 margin: 0,
               }}
             >
@@ -445,7 +450,7 @@ export function ResearchDossier({ report, rawContent }) {
               gap: '0.35rem',
               fontSize: '0.86rem',
               lineHeight: 1.5,
-              color: '#333',
+              color: 'var(--text-main)',
             }}
           >
             {limitations.map((lim, idx) => (

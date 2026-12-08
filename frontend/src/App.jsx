@@ -5,6 +5,7 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { MessageBubble } from './components/MessageBubble';
 import { DocsPage } from './components/DocsPage';
+import { ConfirmModal } from './components/ConfirmModal';
 import { checkBackendHealth, streamAgentQuery, API_BASE_URL } from './services/api';
 import './index.css';
 import './neo-style.css';
@@ -21,7 +22,19 @@ function formatBytes(bytes) {
 
 export default function App() {
   const getInitialView = () => (window.location.hash === '#/docs' ? 'docs' : 'console');
+  const getInitialTheme = () => {
+    try {
+      const saved = localStorage.getItem('histeria-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+      if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) return 'dark';
+    } catch {
+    }
+    return 'light';
+  };
   const [currentView, setCurrentView] = useState(getInitialView);
+  const [theme, setTheme] = useState(getInitialTheme);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isPurgeModalOpen, setIsPurgeModalOpen] = useState(false);
   const [healthData, setHealthData] = useState(null);
   const [latencyMs, setLatencyMs] = useState(null);
 
@@ -55,12 +68,25 @@ export default function App() {
 
   const handleNavigate = (view) => {
     setCurrentView(view);
+    setIsSidebarOpen(false);
     if (view === 'docs') {
       window.location.hash = '#/docs';
     } else {
       window.location.hash = '#/console';
     }
   };
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('histeria-theme', theme);
+    } catch {
+    }
+  }, [theme]);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -306,31 +332,27 @@ export default function App() {
   };
 
   const handleClearChat = () => {
-    if (window.confirm('Wipe mission log history?')) {
-      setMessages([
-        {
-          id: 'welcome-reset',
-          role: 'assistant',
-          content: 'Chat session reset. Ready for new parameters.',
-          timestamp: 'RESET',
-          toolUpdates: [],
-        },
-      ]);
-    }
+    setIsPurgeModalOpen(true);
+  };
+
+  const confirmClearChat = () => {
+    setMessages([
+      {
+        id: 'welcome-reset',
+        role: 'assistant',
+        content: 'Chat session reset. Ready for new parameters.',
+        timestamp: 'RESET',
+        toolUpdates: [],
+      },
+    ]);
+    setIsPurgeModalOpen(false);
   };
 
   return (
     <div
-      style={{
-        maxWidth: '1360px',
-        margin: '0 auto',
-        padding: '1rem',
-        ...(currentView === 'docs'
-          ? { minHeight: '100vh' }
-          : { height: '100vh', overflow: 'hidden' }),
-        display: 'flex',
-        flexDirection: 'column',
-      }}
+      className={`app-shell ${
+        currentView === 'docs' ? 'app-shell--docs' : 'app-shell--console'
+      }`}
     >
       <Header
         backendOnline={backendOnline}
@@ -338,6 +360,9 @@ export default function App() {
         onNavigate={handleNavigate}
         onTriggerHealthcheck={checkHealth}
         latencyMs={latencyMs}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
       />
 
       {currentView === 'docs' ? (
@@ -379,21 +404,15 @@ export default function App() {
             </div>
           )}
 
-          <div
-            style={{
-              display: 'flex',
-              gap: '1.25rem',
-              flex: 1,
-              minHeight: 0,
-              alignItems: 'stretch',
-              flexDirection: 'row',
-            }}
-          >
+          <div className="console-layout">
             <Sidebar
               backendOnline={backendOnline}
               messageCount={messages.filter((m) => m.role === 'user').length}
+              isOpen={isSidebarOpen}
+              onClose={() => setIsSidebarOpen(false)}
               onSelectPrompt={(prompt) => {
                 setInputQuery(prompt);
+                setIsSidebarOpen(false);
                 textareaRef.current?.focus();
               }}
             />
@@ -403,27 +422,18 @@ export default function App() {
               style={{
                 flex: 1,
                 minHeight: 0,
+                minWidth: 0,
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
-                backgroundColor: '#ffffff',
               }}
             >
-              <div
-                style={{
-                  backgroundColor: '#ffee00',
-                  borderBottom: '3px solid #0d0d0d',
-                  padding: '0.75rem 1.25rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <div className="console-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <span className="neo-badge bg-black" style={{ color: '#00ff66' }}>
                     STREAM // REACT AGENT
                   </span>
-                  <span style={{ fontWeight: 900, fontSize: '0.85rem' }}>
+                  <span className="desktop-only" style={{ fontWeight: 900, fontSize: '0.85rem' }}>
                     MISSION CONSOLE ACTIVE
                   </span>
                 </div>
@@ -435,13 +445,14 @@ export default function App() {
                     </span>
                   )}
                   <button
+                    type="button"
                     onClick={handleClearChat}
                     className="neo-btn bg-white"
                     style={{
                       padding: '0.25rem 0.6rem',
                       fontSize: '0.7rem',
                       borderWidth: '2px',
-                      boxShadow: '2px 2px 0px #000',
+                      boxShadow: '2px 2px 0px var(--neo-shadow)',
                     }}
                     title="Clear Chat Logs"
                   >
@@ -456,7 +467,7 @@ export default function App() {
                     backgroundColor: '#111',
                     color: '#00f0ff',
                     padding: '0.4rem 1.25rem',
-                    borderBottom: '2px solid #0d0d0d',
+                    borderBottom: '2px solid var(--neo-border)',
                     fontFamily: 'var(--font-mono)',
                     fontSize: '0.75rem',
                     fontWeight: 700,
@@ -470,31 +481,14 @@ export default function App() {
                 </div>
               )}
 
-              <div
-                style={{
-                  flex: 1,
-                  minHeight: 0,
-                  overflowY: 'auto',
-                  padding: '1.5rem',
-                  backgroundColor: '#faf8f2',
-                  display: 'flex',
-                  flexDirection: 'column',
-                }}
-              >
+              <div className="console-messages">
                 {messages.map((message) => (
                   <MessageBubble key={message.id} message={message} />
                 ))}
                 <div ref={chatEndRef} />
               </div>
 
-              <footer
-                style={{
-                  flexShrink: 0,
-                  padding: '1.25rem',
-                  borderTop: '3px solid #0d0d0d',
-                  backgroundColor: '#ffffff',
-                }}
-              >
+              <footer className="console-footer">
                 {fileError && (
                   <div
                     className="neo-box bg-neo-pink"
@@ -535,8 +529,8 @@ export default function App() {
                     style={{
                       marginBottom: '0.75rem',
                       padding: '0.6rem 0.75rem',
-                      backgroundColor: '#f4f4f0',
-                      border: '2px solid #0d0d0d',
+                      backgroundColor: 'var(--surface-soft)',
+                      border: '2px solid var(--neo-border)',
                       display: 'flex',
                       flexWrap: 'wrap',
                       alignItems: 'center',
@@ -590,7 +584,7 @@ export default function App() {
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.75rem' }}>
+                <form onSubmit={handleSubmit} className="chat-form">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -603,15 +597,8 @@ export default function App() {
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isStreaming || attachedFiles.length >= MAX_DOC_FILES}
-                    className="neo-btn bg-neo-cyan"
+                    className="neo-btn bg-neo-cyan attach-btn"
                     title="Attach up to 3 PDF, TXT, or DOCX files (max 10MB each)"
-                    style={{
-                      padding: '0 0.9rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.15rem',
-                      minWidth: '72px',
-                    }}
                   >
                     <Paperclip size={17} />
                     <span
@@ -625,7 +612,7 @@ export default function App() {
                     </span>
                   </button>
 
-                  <div style={{ flex: 1, position: 'relative' }}>
+                  <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
                     <textarea
                       ref={textareaRef}
                       value={inputQuery}
@@ -651,21 +638,14 @@ export default function App() {
                   <button
                     type="submit"
                     disabled={isStreaming || !inputQuery.trim()}
-                    className="neo-btn bg-neo-yellow"
-                    style={{
-                      padding: '0 1.6rem',
-                      fontSize: '0.95rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.2rem',
-                      minWidth: '120px',
-                    }}
+                    className="neo-btn bg-neo-yellow transmit-btn"
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                       <Send size={16} />
                       <span>TRANSMIT</span>
                     </div>
                     <span
+                      className="transmit-shortcut"
                       style={{
                         fontSize: '0.62rem',
                         fontFamily: 'var(--font-mono)',
@@ -679,6 +659,7 @@ export default function App() {
                 </form>
 
                 <div
+                  className="desktop-only"
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -686,7 +667,7 @@ export default function App() {
                     marginTop: '0.6rem',
                     fontSize: '0.7rem',
                     fontWeight: 700,
-                    color: '#666',
+                    color: 'var(--text-muted)',
                   }}
                 >
                   <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -704,6 +685,16 @@ export default function App() {
           </div>
         </>
       )}
+
+      <ConfirmModal
+        isOpen={isPurgeModalOpen}
+        title="PURGE MISSION LOGS?"
+        message="This will permanently wipe all messages, agent tool traces, and research dossiers from the current session."
+        confirmLabel="CONFIRM PURGE"
+        cancelLabel="KEEP LOGS"
+        onConfirm={confirmClearChat}
+        onCancel={() => setIsPurgeModalOpen(false)}
+      />
     </div>
   );
 }

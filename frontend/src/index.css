@@ -1,6 +1,21 @@
 :root {
   --bg-main: #fbf7ee;
   --bg-dots: #dfd7c5;
+  --surface: #ffffff;
+  --surface-alt: #faf8f2;
+  --surface-soft: #f4f4f0;
+  --surface-blue: #eef8ff;
+  --surface-pink: #fff0f3;
+  --surface-green: #f3fff3;
+  --text-main: #0d0d0d;
+  --text-muted: #66645e;
+  --neo-border: #0d0d0d;
+  --neo-shadow: #0d0d0d;
+  --input-focus-bg: #fffae0;
+  --code-bg: #f7f3e8;
+  --blockquote-bg: #fbf1b3;
+  --scroll-track: #f1ede2;
+
   --black: #0d0d0d;
   --white: #ffffff;
   --yellow: #ffee00;
@@ -9,17 +24,36 @@
   --lime: #10e060;
   --purple: #9b51e0;
   --orange: #ff7a00;
-  --muted: #66645e;
-  --gray-border: #0d0d0d;
+  --muted: var(--text-muted);
+  --gray-border: var(--neo-border);
 
   --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
-  --shadow-hard: 4px 4px 0px #0d0d0d;
-  --shadow-hard-lg: 6px 6px 0px #0d0d0d;
-  --shadow-hard-xl: 9px 9px 0px #0d0d0d;
-  --shadow-hard-sm: 2px 2px 0px #0d0d0d;
-  --shadow-pressed: 1px 1px 0px #0d0d0d;
+  --shadow-hard: 4px 4px 0px var(--neo-shadow);
+  --shadow-hard-lg: 6px 6px 0px var(--neo-shadow);
+  --shadow-hard-xl: 9px 9px 0px var(--neo-shadow);
+  --shadow-hard-sm: 2px 2px 0px var(--neo-shadow);
+  --shadow-pressed: 1px 1px 0px var(--neo-shadow);
+}
+
+:root[data-theme='dark'] {
+  --bg-main: #111115;
+  --bg-dots: #282832;
+  --surface: #1b1b22;
+  --surface-alt: #14141a;
+  --surface-soft: #24242e;
+  --surface-blue: #182635;
+  --surface-pink: #2f1b24;
+  --surface-green: #172b20;
+  --text-main: #f4f4ef;
+  --text-muted: #a4a4b2;
+  --neo-border: #e6e6de;
+  --neo-shadow: #000000;
+  --input-focus-bg: #262632;
+  --code-bg: #262632;
+  --blockquote-bg: #2e2a18;
+  --scroll-track: #18181f;
 }
 
 * {
@@ -33,10 +67,11 @@ body {
   background-color: var(--bg-main);
   background-image: radial-gradient(var(--bg-dots) 1.5px, transparent 1.5px);
   background-size: 24px 24px;
-  color: var(--black);
+  color: var(--text-main);
   min-height: 100vh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 /* Custom Scrollbars in Neo-Brutalism style */
@@ -46,13 +81,13 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1ede2;
-  border-left: 2px solid var(--black);
+  background: var(--scroll-track);
+  border-left: 2px solid var(--neo-border);
 }
 
 ::-webkit-scrollbar-thumb {
   background: var(--yellow);
-  border: 2px solid var(--black);
+  border: 2px solid var(--neo-border);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -129,8 +164,9 @@ body {
 
 .rendered-markdown code {
   font-family: var(--font-mono);
-  background: #f7f3e8;
-  border: 1.5px solid var(--black);
+  background: var(--code-bg);
+  color: var(--text-main);
+  border: 1.5px solid var(--neo-border);
   padding: 2px 6px;
   font-size: 0.88em;
   font-weight: 600;
@@ -140,8 +176,8 @@ body {
 .rendered-markdown pre {
   background: var(--black);
   color: #00ff66;
-  border: 3px solid var(--black);
-  box-shadow: 4px 4px 0px var(--black);
+  border: 3px solid var(--neo-border);
+  box-shadow: 4px 4px 0px var(--neo-shadow);
   padding: 1rem;
   overflow-x: auto;
   margin: 0.8rem 0;
@@ -173,9 +209,9 @@ body {
 }
 
 .rendered-markdown blockquote {
-  border-left: 5px solid var(--black);
+  border-left: 5px solid var(--neo-border);
   padding-left: 1rem;
   margin: 0.8rem 0;
-  background: #fbf1b3;
+  background: var(--blockquote-bg);
   padding-block: 0.4rem;
 }

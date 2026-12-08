@@ -50,7 +50,7 @@ export function MessageBubble({ message }) {
             fontFamily: 'var(--font-mono)',
             fontSize: '0.7rem',
             fontWeight: 700,
-            color: '#666',
+            color: 'var(--text-muted)',
           }}
         >
           {message.timestamp || 'JUST NOW'}
@@ -59,12 +59,11 @@ export function MessageBubble({ message }) {
 
       {/* Message Container */}
       <div
-        className={isUser ? 'neo-box bg-neo-yellow' : 'neo-box-lg bg-white'}
+        className={`${isUser ? 'neo-box bg-neo-yellow' : 'neo-box-lg bg-white'} message-card ${
+          !isUser ? (dossierReport ? 'message-card--dossier' : 'message-card--assistant') : ''
+        }`}
         style={{
-          maxWidth: isUser ? '85%' : '95%',
           width: dossierReport ? '100%' : 'auto',
-          padding: dossierReport ? '1.25rem 1.4rem' : '1.1rem 1.4rem',
-          position: 'relative',
         }}
       >
         {isUser && Array.isArray(message.attachments) && message.attachments.length > 0 && (
@@ -155,7 +154,7 @@ export function MessageBubble({ message }) {
         ) : message.content ? (
           <div
             style={{
-              color: '#0d0d0d',
+              color: 'var(--text-main)',
               fontSize: '0.96rem',
               lineHeight: 1.65,
               wordBreak: 'break-word',
@@ -170,7 +169,7 @@ export function MessageBubble({ message }) {
               alignItems: 'center',
               gap: '0.5rem',
               fontStyle: 'italic',
-              color: '#666',
+              color: 'var(--text-muted)',
               padding: '0.4rem 0',
             }}
           >
@@ -185,7 +184,7 @@ export function MessageBubble({ message }) {
             style={{
               marginTop: '0.9rem',
               paddingTop: '0.6rem',
-              borderTop: '2px dashed #0d0d0d',
+              borderTop: '2px dashed var(--neo-border)',
               display: 'flex',
               justifyContent: 'flex-end',
               alignItems: 'center',
@@ -199,7 +198,7 @@ export function MessageBubble({ message }) {
                 padding: '0.2rem 0.6rem',
                 fontSize: '0.7rem',
                 borderWidth: '2px',
-                boxShadow: '2px 2px 0px #000',
+                boxShadow: '2px 2px 0px var(--neo-shadow)',
               }}
               title="Copy message"
             >

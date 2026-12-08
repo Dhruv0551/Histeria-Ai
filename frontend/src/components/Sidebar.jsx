@@ -1,7 +1,13 @@
 import React from 'react';
-import { Terminal, Zap, Search, Activity, Cpu, FileText } from 'lucide-react';
+import { Terminal, Zap, Search, Activity, Cpu, FileText, X } from 'lucide-react';
 
-export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
+export function Sidebar({
+  backendOnline,
+  messageCount,
+  onSelectPrompt,
+  isOpen = false,
+  onClose,
+}) {
   const samplePrompts = [
     {
       label: '⚡ Tech Landscape 2026',
@@ -22,23 +28,42 @@ export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
   ];
 
   return (
-    <aside
-      className="neo-box-lg bg-white"
-      style={{
-        width: '320px',
-        minWidth: '280px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.25rem',
-        padding: '1.25rem',
-        alignSelf: 'stretch',
-        overflowY: 'auto',
-      }}
-    >
+    <>
       <div
-        className="neo-box bg-neo-yellow"
-        style={{ padding: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}
-      >
+        className={`sidebar-backdrop ${isOpen ? 'is-open' : ''}`}
+        onClick={() => onClose?.()}
+        aria-hidden="true"
+      />
+      <aside className={`neo-box-lg bg-white sidebar-panel ${isOpen ? 'is-open' : ''}`}>
+        <div
+          className="mobile-only-btn"
+          style={{
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            width: '100%',
+            paddingBottom: '0.5rem',
+            borderBottom: '2px solid var(--neo-border)',
+          }}
+        >
+          <span style={{ fontWeight: 900, fontSize: '0.85rem', letterSpacing: '0.06em' }}>
+            SYSTEM PANEL
+          </span>
+          <button
+            type="button"
+            onClick={() => onClose?.()}
+            className="neo-btn bg-neo-pink"
+            style={{ padding: '0.25rem 0.5rem', fontSize: '0.72rem' }}
+            aria-label="Close sidebar"
+          >
+            <X size={14} />
+            <span>CLOSE</span>
+          </button>
+        </div>
+
+        <div
+          className="neo-box bg-neo-yellow"
+          style={{ padding: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}
+        >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 900, fontSize: '0.85rem' }}>
             <Activity size={16} /> SYSTEM TELEMETRY
@@ -88,17 +113,17 @@ export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
             className="neo-box"
             style={{
               padding: '0.6rem 0.8rem',
-              backgroundColor: '#eef8ff',
+              backgroundColor: 'var(--surface-blue)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Search size={15} color="#0d0d0d" />
+              <Search size={15} />
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.8rem' }}>search_tool</div>
-                <div style={{ fontSize: '0.68rem', color: '#666' }}>Tavily Live Web Engine</div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Tavily Live Web Engine</div>
               </div>
             </div>
             <span className="neo-badge bg-neo-cyan" style={{ fontSize: '0.65rem' }}>LIVE</span>
@@ -108,17 +133,17 @@ export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
             className="neo-box"
             style={{
               padding: '0.6rem 0.8rem',
-              backgroundColor: '#fff0f3',
+              backgroundColor: 'var(--surface-pink)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Zap size={15} color="#0d0d0d" />
+              <Zap size={15} />
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.8rem' }}>ReAct Cycle</div>
-                <div style={{ fontSize: '0.68rem', color: '#666' }}>Reasoning & Action Loop</div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Reasoning & Action Loop</div>
               </div>
             </div>
             <span className="neo-badge bg-neo-lime" style={{ fontSize: '0.65rem' }}>READY</span>
@@ -128,17 +153,17 @@ export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
             className="neo-box"
             style={{
               padding: '0.6rem 0.8rem',
-              backgroundColor: '#f3fff3',
+              backgroundColor: 'var(--surface-green)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <FileText size={15} color="#0d0d0d" />
+              <FileText size={15} />
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.8rem' }}>doc_extractor</div>
-                <div style={{ fontSize: '0.68rem', color: '#666' }}>PDF, DOCX, TXT & Scan OCR</div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>PDF, DOCX, TXT & Scan OCR</div>
               </div>
             </div>
             <span className="neo-badge bg-neo-lime" style={{ fontSize: '0.65rem' }}>READY</span>
@@ -179,8 +204,8 @@ export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
               }}
             >
               <div>
-                <div style={{ fontWeight: 800, color: '#0d0d0d' }}>{p.label}</div>
-                <div style={{ fontSize: '0.68rem', color: '#555', marginTop: '2px' }}>
+                <div style={{ fontWeight: 800, color: 'var(--text-main)' }}>{p.label}</div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '2px' }}>
                   {p.query.slice(0, 42)}...
                 </div>
               </div>
@@ -207,5 +232,6 @@ export function Sidebar({ backendOnline, messageCount, onSelectPrompt }) {
         </span>
       </div>
     </aside>
+    </>
   );
 }

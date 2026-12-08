@@ -1,5 +1,5 @@
 import React from 'react';
-import { Skull, Radio, BookOpen, Terminal, Activity } from 'lucide-react';
+import { Skull, Radio, BookOpen, Terminal, Sun, Moon, PanelLeft } from 'lucide-react';
 
 export function Header({
   backendOnline,
@@ -7,14 +7,17 @@ export function Header({
   onNavigate,
   onTriggerHealthcheck,
   latencyMs,
+  theme = 'light',
+  onToggleTheme,
+  onToggleSidebar,
 }) {
   return (
-    <header style={{ marginBottom: '1.25rem', width: '100%' }}>
+    <header style={{ marginBottom: '1rem', width: '100%', flexShrink: 0 }}>
       <div
         style={{
           backgroundColor: '#0d0d0d',
           color: '#ffee00',
-          borderBottom: '3px solid #0d0d0d',
+          border: '2px solid var(--neo-border)',
           padding: '0.35rem 0',
           overflow: 'hidden',
           whiteSpace: 'nowrap',
@@ -34,18 +37,7 @@ export function Header({
         </div>
       </div>
 
-      <div
-        className="neo-box-lg bg-white"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '1rem 1.5rem',
-          marginTop: '0.75rem',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
+      <div className="neo-box-lg bg-white header-card">
         <div
           onClick={() => onNavigate?.('console')}
           style={{
@@ -64,47 +56,47 @@ export function Header({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              flexShrink: 0,
             }}
           >
             <Skull size={26} strokeWidth={2.6} />
           </div>
           <div>
-            <div
-              style={{
-                fontSize: '1.5rem',
-                fontWeight: 900,
-                letterSpacing: '-0.04em',
-                lineHeight: 1,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-              }}
-            >
+            <div className="header-brand-title">
               HISTERIA<span style={{ color: '#ff5277' }}>.AI</span>
             </div>
-            <div
-              style={{
-                fontSize: '0.7rem',
-                fontWeight: 800,
-                letterSpacing: '0.15em',
-                color: '#666',
-                fontFamily: 'var(--font-mono)',
-              }}
-            >
+            <div className="header-brand-sub">
               AUTONOMOUS RESEARCH AGENT
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div className="header-actions">
+          {currentView !== 'docs' && (
+            <button
+              type="button"
+              onClick={() => onToggleSidebar?.()}
+              className="neo-btn bg-white mobile-only-btn"
+              style={{
+                padding: '0.4rem 0.7rem',
+                fontSize: '0.75rem',
+              }}
+              title="Open Tools & Rapid Prompts"
+            >
+              <PanelLeft size={14} />
+              <span>TOOLS</span>
+            </button>
+          )}
+
           <button
+            type="button"
             onClick={() => onTriggerHealthcheck?.()}
             className={`neo-badge ${backendOnline ? 'bg-neo-lime' : 'bg-neo-pink'}`}
             style={{
               padding: '0.4rem 0.8rem',
               fontSize: '0.75rem',
               cursor: 'pointer',
-              border: '2px solid #0d0d0d',
+              border: '2px solid var(--neo-border)',
             }}
             title="Click to probe Render healthcheck now"
           >
@@ -115,8 +107,24 @@ export function Header({
             )}
           </button>
 
+          <button
+            type="button"
+            onClick={() => onToggleTheme?.()}
+            className="neo-btn bg-white"
+            style={{
+              padding: '0.4rem 0.75rem',
+              fontSize: '0.75rem',
+            }}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            <span>{theme === 'dark' ? 'LIGHT' : 'DARK'}</span>
+          </button>
+
           {currentView === 'docs' ? (
             <button
+              type="button"
               onClick={() => onNavigate?.('console')}
               className="neo-btn bg-neo-yellow"
               style={{
@@ -130,6 +138,7 @@ export function Header({
             </button>
           ) : (
             <button
+              type="button"
               onClick={() => onNavigate?.('docs')}
               className="neo-btn bg-neo-cyan"
               style={{
@@ -139,7 +148,7 @@ export function Header({
               }}
             >
               <BookOpen size={14} />
-              <span>CUSTOM DOCS PAGE</span>
+              <span>DOCS</span>
             </button>
           )}
         </div>
