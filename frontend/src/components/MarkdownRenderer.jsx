@@ -15,8 +15,8 @@ function CodeBlock({ code, language }) {
     <div
       style={{
         margin: '0.9rem 0',
-        border: '3px solid #0d0d0d',
-        boxShadow: '4px 4px 0px #0d0d0d',
+        border: '3px solid var(--neo-border)',
+        boxShadow: '4px 4px 0px var(--neo-shadow)',
         backgroundColor: '#0d0d0d',
         borderRadius: '3px',
         overflow: 'hidden',
@@ -175,8 +175,9 @@ export function MarkdownRenderer({ content, className = '' }) {
                   fontWeight: 900,
                   fontSize: '1.45rem',
                   margin: '1.2rem 0 0.6rem',
-                  borderBottom: '3px solid #0d0d0d',
+                  borderBottom: '3px solid var(--neo-border)',
                   paddingBottom: '0.3rem',
+                  color: 'var(--text-main)',
                 }}
               >
                 <InlineMarkdown text={line.slice(2)} />
@@ -195,8 +196,9 @@ export function MarkdownRenderer({ content, className = '' }) {
                   fontWeight: 900,
                   fontSize: '1.25rem',
                   margin: '1rem 0 0.5rem',
-                  borderBottom: '2px solid #0d0d0d',
+                  borderBottom: '2px solid var(--neo-border)',
                   paddingBottom: '0.2rem',
+                  color: 'var(--text-main)',
                 }}
               >
                 <InlineMarkdown text={line.slice(3)} />
@@ -215,7 +217,7 @@ export function MarkdownRenderer({ content, className = '' }) {
                   fontWeight: 800,
                   fontSize: '1.08rem',
                   margin: '0.85rem 0 0.4rem',
-                  color: '#0d0d0d',
+                  color: 'var(--text-main)',
                 }}
               >
                 <InlineMarkdown text={line.slice(4)} />
@@ -231,15 +233,16 @@ export function MarkdownRenderer({ content, className = '' }) {
               <blockquote
                 key={i}
                 style={{
-                  borderLeft: '5px solid #0d0d0d',
-                  backgroundColor: '#fffae0',
+                  borderLeft: '5px solid var(--neo-border)',
+                  backgroundColor: 'var(--blockquote-bg)',
+                  color: 'var(--text-main)',
                   padding: '0.6rem 0.9rem',
                   margin: '0.7rem 0',
                   fontStyle: 'italic',
-                  borderTop: '1px solid #0d0d0d',
-                  borderRight: '1px solid #0d0d0d',
-                  borderBottom: '1px solid #0d0d0d',
-                  boxShadow: '2px 2px 0px #0d0d0d',
+                  borderTop: '1px solid var(--neo-border)',
+                  borderRight: '1px solid var(--neo-border)',
+                  borderBottom: '1px solid var(--neo-border)',
+                  boxShadow: '2px 2px 0px var(--neo-shadow)',
                 }}
               >
                 <InlineMarkdown text={line.slice(2)} />
@@ -276,7 +279,7 @@ export function MarkdownRenderer({ content, className = '' }) {
                 key={i}
                 style={{
                   border: 'none',
-                  borderTop: '2px dashed #0d0d0d',
+                  borderTop: '2px dashed var(--neo-border)',
                   margin: '1rem 0',
                 }}
               />
@@ -292,7 +295,7 @@ export function MarkdownRenderer({ content, className = '' }) {
               style={{
                 marginBottom: '0.75rem',
                 lineHeight: 1.65,
-                color: '#0d0d0d',
+                color: 'var(--text-main)',
               }}
             >
               <InlineMarkdown text={line} />

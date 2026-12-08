@@ -20,7 +20,7 @@ export function InlineMarkdown({ text }) {
         // Bold: **text**
         if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
           return (
-            <strong key={idx} style={{ fontWeight: 800, color: '#0d0d0d' }}>
+            <strong key={idx} style={{ fontWeight: 800, color: 'var(--text-main)' }}>
               {part.slice(2, -2)}
             </strong>
           );
@@ -42,14 +42,14 @@ export function InlineMarkdown({ text }) {
               key={idx}
               style={{
                 fontFamily: 'var(--font-mono)',
-                backgroundColor: '#fffae0',
-                border: '1.5px solid #0d0d0d',
+                backgroundColor: 'var(--code-bg)',
+                border: '1.5px solid var(--neo-border)',
                 padding: '1px 6px',
                 fontSize: '0.88em',
                 fontWeight: 700,
                 borderRadius: '2px',
-                color: '#0d0d0d',
-                boxShadow: '1px 1px 0px #0d0d0d',
+                color: 'var(--text-main)',
+                boxShadow: '1px 1px 0px var(--neo-shadow)',
               }}
             >
               {part.slice(1, -1)}
