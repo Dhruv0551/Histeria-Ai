@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, FileText, Terminal, User } from 'lucide-react';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 import { DossierReadout } from './DossierReadout';
-import { parseDossierContent } from '../../services/dossierParser';
+import { extractReportFromText } from '../../services/dossierParser';
 import { PipelineStrip, resolvePipelineStage } from './PipelineStrip';
 
 export function MessageLog({ message, isActiveStream = false, activeStatus = '' }) {
@@ -14,7 +14,7 @@ export function MessageLog({ message, isActiveStream = false, activeStatus = '' 
     !isUser && (message.report || message.report_json)
       ? message.report || message.report_json
       : !isUser && message.content
-      ? parseDossierContent(message.content)
+      ? extractReportFromText(message.content)
       : null;
 
   if (isUser) {
