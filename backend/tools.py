@@ -21,21 +21,20 @@ _MAX_FETCH_BYTES = 256 * 1024  # 256 KB
 _MAX_SCRAPED_CHARS = 3000
 
 _search_cache: dict[str, tuple[float, list[dict]]] = {}
-_search_calls_used: contextvars.ContextVar[int] = contextvars.ContextVar(
-    "histeria_search_calls_used", default=0
-)
-_search_calls_limit: contextvars.ContextVar[int] = contextvars.ContextVar(
-    "histeria_search_calls_limit", default=5
+# Use a mutable dict inside ContextVar so increments made in sync worker threads
+# (LangChain/LangGraph runs sync tools via thread executors) propagate back to the request.
+_search_budget: contextvars.ContextVar[dict[str, int] | None] = contextvars.ContextVar(
+    "histeria_search_budget", default=None
 )
 
 
 def reset_search_budget(limit: int) -> None:
-    _search_calls_used.set(0)
-    _search_calls_limit.set(max(0, int(limit)))
+    _search_budget.set({"used": 0, "limit": max(0, int(limit))})
 
 
 def get_search_calls_used() -> int:
-    return _search_calls_used.get()
+    budget = _search_budget.get()
+    return int(budget["used"]) if budget else 0
 
 
 def clear_search_cache() -> None:
@@ -103,19 +102,22 @@ def search_tool(query: str) -> list:
             }
         ]
 
-    used = _search_calls_used.get()
-    limit = _search_calls_limit.get()
-    if used >= limit:
-        logger.info("Search budget reached (%s/%s) for query.", used, limit)
+    budget = _search_budget.get()
+    if budget is None:
+        budget = {"used": 0, "limit": settings.user_max_search_calls}
+        _search_budget.set(budget)
+
+    if budget["used"] >= budget["limit"]:
+        logger.info("Search budget reached (%s/%s) for query.", budget["used"], budget["limit"])
         return [
             {
                 "title": "Search Budget Reached",
-                "summary": f"Per-query web search limit ({limit}) reached. Synthesize from gathered findings.",
+                "summary": f"Per-query web search limit ({budget['limit']}) reached. Synthesize from gathered findings.",
                 "url": "",
             }
         ]
 
-    _search_calls_used.set(used + 1)
+    budget["used"] += 1
     try:
         return _cached_search(query)
     except Exception as e:
