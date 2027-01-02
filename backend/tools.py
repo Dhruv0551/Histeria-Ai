@@ -1,41 +1,72 @@
+import contextvars
+import ipaddress
 import logging
-import os
-from functools import lru_cache
-from pathlib import Path
+import socket
+import time
 from urllib.parse import urlparse
 
 import httpx
 from bs4 import BeautifulSoup
-from dotenv import load_dotenv
+from config import get_settings
 from langchain_core.tools import tool
 from tavily import TavilyClient
 
 logger = logging.getLogger(__name__)
 
-current_dir = Path(__file__).resolve().parent
-backend_env = current_dir / ".env"
-root_env = current_dir.parent / ".env"
-
-if backend_env.exists():
-    load_dotenv(dotenv_path=backend_env)
-elif root_env.exists():
-    load_dotenv(dotenv_path=root_env)
-else:
-    load_dotenv()
-
 _tavily_client: TavilyClient | None = None
+
+_SEARCH_CACHE_TTL_SECONDS = 600  # 10 minutes
+_SEARCH_CACHE_MAX_SIZE = 256
+_MAX_FETCH_BYTES = 256 * 1024  # 256 KB
+_MAX_SCRAPED_CHARS = 3000
+
+_search_cache: dict[str, tuple[float, list[dict]]] = {}
+_search_calls_used: contextvars.ContextVar[int] = contextvars.ContextVar(
+    "histeria_search_calls_used", default=0
+)
+_search_calls_limit: contextvars.ContextVar[int] = contextvars.ContextVar(
+    "histeria_search_calls_limit", default=5
+)
+
+
+def reset_search_budget(limit: int) -> None:
+    _search_calls_used.set(0)
+    _search_calls_limit.set(max(0, int(limit)))
+
+
+def get_search_calls_used() -> int:
+    return _search_calls_used.get()
+
+
+def clear_search_cache() -> None:
+    _search_cache.clear()
 
 
 def _get_tavily() -> TavilyClient:
     global _tavily_client
     if _tavily_client is None:
-        tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+        tavily_key = get_settings().tavily_api_key.strip()
         _tavily_client = TavilyClient(api_key=tavily_key)
     return _tavily_client
 
 
-@lru_cache(maxsize=256)
-def _cached_search(query: str) -> tuple:
+def _cached_search(query: str) -> list[dict]:
+    normalized = " ".join(query.lower().split())
+    now = time.monotonic()
+
+    cached = _search_cache.get(normalized)
+    if cached and cached[0] > now:
+        return [dict(item) for item in cached[1]]
+
+    # Evict expired entries first, then oldest if still at capacity
+    if len(_search_cache) >= _SEARCH_CACHE_MAX_SIZE:
+        expired = [k for k, (exp, _) in _search_cache.items() if exp <= now]
+        for k in expired:
+            _search_cache.pop(k, None)
+        if len(_search_cache) >= _SEARCH_CACHE_MAX_SIZE:
+            oldest_key = min(_search_cache, key=lambda k: _search_cache[k][0])
+            _search_cache.pop(oldest_key, None)
+
     tav_client = _get_tavily()
     response = tav_client.search(query)
     results = response.get("results", [])
@@ -53,14 +84,16 @@ def _cached_search(query: str) -> tuple:
                 "url": result.get("url", ""),
             }
         )
-    return tuple(relevant_results)
+
+    _search_cache[normalized] = (now + _SEARCH_CACHE_TTL_SECONDS, relevant_results)
+    return [dict(item) for item in relevant_results]
 
 
 @tool
 def search_tool(query: str) -> list:
     """Takes a search query as string and returns top 5 results as a list."""
-    tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
-    if not tavily_key or tavily_key == "your_tavily_api_key_here":
+    settings = get_settings()
+    if not settings.tavily_configured:
         logger.warning("TAVILY_API_KEY is not set. Returning informative notice.")
         return [
             {
@@ -70,8 +103,21 @@ def search_tool(query: str) -> list:
             }
         ]
 
+    used = _search_calls_used.get()
+    limit = _search_calls_limit.get()
+    if used >= limit:
+        logger.info("Search budget reached (%s/%s) for query.", used, limit)
+        return [
+            {
+                "title": "Search Budget Reached",
+                "summary": f"Per-query web search limit ({limit}) reached. Synthesize from gathered findings.",
+                "url": "",
+            }
+        ]
+
+    _search_calls_used.set(used + 1)
     try:
-        return list(_cached_search(query))
+        return _cached_search(query)
     except Exception as e:
         logger.error("Tavily search execution failed: %s", e)
         return [
@@ -83,30 +129,87 @@ def search_tool(query: str) -> list:
         ]
 
 
-def validate_url(url: str) -> bool:
+def _is_public_ip(ip_str: str) -> bool:
     try:
-        result = urlparse(url=url)
-        return all([result.scheme, result.netloc])
+        ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return False
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def validate_url(url: str) -> bool:
+    """Allow only public http/https URLs (blocks SSRF to private, loopback, and metadata IPs)."""
+    try:
+        parsed = urlparse(url=url.strip())
+    except ValueError:
+        return False
+
+    if parsed.scheme.lower() not in {"http", "https"}:
+        return False
+    hostname = parsed.hostname
+    if not hostname:
+        return False
+
+    lower_host = hostname.lower()
+    if lower_host in {"localhost", "localhost.localdomain"} or lower_host.endswith(".local"):
+        return False
+
+    # Direct IP literal check before DNS
+    try:
+        ipaddress.ip_address(hostname)
+        return _is_public_ip(hostname)
+    except ValueError:
+        pass
+
+    try:
+        addr_info = socket.getaddrinfo(hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror:
+        return False
+
+    if not addr_info:
+        return False
+
+    for entry in addr_info:
+        ip_addr = entry[4][0]
+        if not _is_public_ip(ip_addr):
+            return False
+    return True
 
 
 @tool
 async def get_data_from_url(url: str) -> str:
     """Takes website url as input and returns extracted text content."""
     if not validate_url(url):
-        return "Only http/https urls are allowed"
+        return "URL blocked: only public http/https urls are allowed."
 
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.get(url, headers={"User-Agent": "HisteriaAI/1.0"})
-            resp.raise_for_status()
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+            async with client.stream("GET", url, headers={"User-Agent": "HisteriaAI/1.0"}) as resp:
+                if resp.status_code in {301, 302, 303, 307, 308}:
+                    location = resp.headers.get("location", "")
+                    return f"Redirect blocked for security ({resp.status_code}) to {location or 'unknown target'}."
+                resp.raise_for_status()
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in resp.aiter_bytes():
+                    chunks.append(chunk)
+                    total += len(chunk)
+                    if total >= _MAX_FETCH_BYTES:
+                        break
+                raw_html = b"".join(chunks).decode("utf-8", errors="replace")
 
-        soup = BeautifulSoup(resp.text, "html.parser")
+        soup = BeautifulSoup(raw_html, "html.parser")
         for element in soup(["script", "style", "noscript"]):
             element.decompose()
 
-        return soup.get_text(separator=" ", strip=True)[:3000]
+        return soup.get_text(separator=" ", strip=True)[:_MAX_SCRAPED_CHARS]
     except httpx.RequestError as e:
         return f"Error fetching webpage: {e}"
     except httpx.HTTPStatusError as e:
