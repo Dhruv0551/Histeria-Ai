@@ -1,13 +1,23 @@
 import json
 import logging
-import os
 import uuid
+from datetime import datetime, timezone
+from config import get_settings
+from database import get_session_factory
+from db_models import Message, Thread, UsageEvent
 from doc_extractor import format_documents_context
 from fastapi.responses import StreamingResponse
 from langchain.agents import create_agent
 from langchain.messages import HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
-from models import classifier_model, groq_model, research_model
+from models import (
+    CLASSIFIER_MODEL_NAME,
+    RESEARCH_MODEL_NAME,
+    SYNTHESIZER_MODEL_NAME,
+    classifier_model,
+    groq_model,
+    research_model,
+)
 from prompts import (
     CLASSIFIER_PROMPT,
     DIRECT_ANSWER_PROMPT,
@@ -17,6 +27,7 @@ from prompts import (
 )
 from pydantic import ValidationError
 from schemas import QueryClassification, ResponseFormat
+from sqlalchemy import update
 from tools import Tools
 
 logger = logging.getLogger(__name__)
@@ -114,11 +125,116 @@ def sse_event(event_type: str, content=None) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n"
 
 
-async def classify_query(query: str) -> QueryClassification:
+def format_report_markdown(report: ResponseFormat) -> str:
+    parts = []
+    if report.answer:
+        parts.append(report.answer)
+    if report.key_points:
+        parts.append("### Key Points\n" + "\n".join(f"- {pt}" for pt in report.key_points))
+    if report.sources:
+        parts.append(
+            "### Sources\n"
+            + "\n".join(
+                f"- [{s.title or s.url}]({s.url})" + (f": {s.relevance}" if s.relevance else "")
+                for s in report.sources
+            )
+        )
+    if report.limitations:
+        parts.append("### Limitations\n" + "\n".join(f"- {lim}" for lim in report.limitations))
+    return "\n\n".join(parts).strip()
+
+
+def format_conversation_history(
+    history: list[dict] | None,
+    summary: str | None = None,
+    max_messages: int = 6,
+    max_chars: int = 4000,
+) -> str:
+    blocks: list[str] = []
+    if summary and summary.strip():
+        blocks.append(f"[Earlier Conversation Summary]\n{summary.strip()}")
+
+    recent = (history or [])[-max_messages:]
+    turns: list[str] = []
+    for msg in recent:
+        role = str(msg.get("role") or "").upper()
+        content = str(msg.get("content") or "").strip()
+        if not content or role not in {"USER", "ASSISTANT"}:
+            continue
+        if len(content) > 1200:
+            content = content[:1200].rstrip() + " [...]"
+        turns.append(f"{role}: {content}")
+
+    if turns:
+        joined_turns = "\n\n".join(turns)
+        if len(joined_turns) > max_chars:
+            joined_turns = joined_turns[-max_chars:]
+        blocks.append(f"[Recent Conversation History]\n{joined_turns}")
+
+    return "\n\n".join(blocks)
+
+
+async def persist_assistant_outcome(
+    *,
+    user_id: uuid.UUID | None,
+    thread_db_id: uuid.UUID | None,
+    is_demo: bool,
+    endpoint: str,
+    content: str,
+    status: str,
+    report_json: dict | None = None,
+    classification_json: dict | None = None,
+    tool_updates: list[str] | None = None,
+    doc_count: int = 0,
+    ocr_pages: int = 0,
+) -> None:
+    if thread_db_id is None and user_id is None:
+        return
+    try:
+        session_factory = get_session_factory()
+        async with session_factory() as db:
+            if thread_db_id is not None:
+                db.add(
+                    Message(
+                        thread_id=thread_db_id,
+                        role="assistant",
+                        content=content,
+                        report_json=report_json,
+                        classification_json=classification_json,
+                        tool_updates_json=tool_updates or [],
+                        status=status,
+                    )
+                )
+                await db.execute(
+                    update(Thread)
+                    .where(Thread.id == thread_db_id)
+                    .values(updated_at=datetime.now(timezone.utc))
+                )
+
+            db.add(
+                UsageEvent(
+                    user_id=user_id,
+                    thread_id=thread_db_id,
+                    subject_key=f"user:{user_id}" if user_id else "demo:anonymous",
+                    is_demo=is_demo,
+                    endpoint=endpoint,
+                    model=RESEARCH_MODEL_NAME,
+                    doc_count=doc_count,
+                    ocr_pages=ocr_pages,
+                    status="completed" if status == "completed" else "failed",
+                )
+            )
+            await db.commit()
+    except Exception as db_exc:
+        logger.warning("Failed to persist assistant outcome: %s", db_exc)
+
+
+async def classify_query(query: str, history_context: str = "") -> QueryClassification:
+    user_prompt = f"{history_context}\n\n[Current Query]\n{query}" if history_context else query
     response = await classifier.ainvoke(
         [
             SystemMessage(content=CLASSIFIER_PROMPT),
-            HumanMessage(content=query),
+            HumanMessage(content=user_prompt),
         ]
     )
     raw = content_to_text(response.content)
@@ -140,6 +256,7 @@ async def run_research_agent(
     classification: QueryClassification,
     thread_id: str,
     documents: list[dict] | None = None,
+    history_context: str = "",
 ):
     research_thread_id = f"{thread_id}_{uuid.uuid4().hex[:8]}"
     recursion_limit = _RECURSION_LIMITS.get(classification.complexity, 50)
@@ -148,9 +265,11 @@ async def run_research_agent(
         "recursion_limit": recursion_limit,
     }
 
+    history_block = f"{history_context}\n\n" if history_context else ""
     if documents:
         docs_context = format_documents_context(documents)
         directive_message = (
+            f"{history_block}"
             f"[Research Directive]\n{classification.research_directive}\n\n"
             f"[Original Query]\n{classification.original_query}\n\n"
             f"[Submitted Documents]\n{docs_context}"
@@ -158,6 +277,7 @@ async def run_research_agent(
         agent = doc_research_agent
     else:
         directive_message = (
+            f"{history_block}"
             f"[Research Directive]\n{classification.research_directive}\n\n"
             f"[Original Query]\n{classification.original_query}"
         )
@@ -264,8 +384,7 @@ def format_error_message(exc: Exception) -> str:
     full_str = " | ".join(str(e) for e in chain)
     all_types = " | ".join(type(e).__name__ for e in chain)
 
-    groq_key = os.getenv("GROQ_API_KEY", "").strip()
-    if not groq_key or groq_key == "MISSING_GROQ_API_KEY":
+    if not get_settings().groq_configured:
         return (
             "Configuration Error: GROQ_API_KEY is missing or empty in backend/.env.\n\n"
             "Please create or edit 'backend/.env' with your Groq API key:\n"
@@ -340,62 +459,115 @@ async def stream_user_query(
     query: str,
     thread_id: str,
     documents: list[dict] | None = None,
+    *,
+    history: list[dict] | None = None,
+    thread_summary: str | None = None,
+    user_id: uuid.UUID | None = None,
+    thread_db_id: uuid.UUID | None = None,
+    thread_title: str | None = None,
+    is_demo: bool = True,
+    endpoint: str = "/query",
+    doc_count: int = 0,
+    ocr_pages: int = 0,
 ):
+    classification_data: dict | None = None
+    tool_updates: list[str] = []
+
+    def _emit_status(text: str) -> str:
+        if text not in tool_updates:
+            tool_updates.append(text)
+        return sse_event("status", text)
+
     try:
-        groq_key = os.getenv("GROQ_API_KEY", "").strip()
-        if not groq_key or groq_key == "MISSING_GROQ_API_KEY":
+        if thread_db_id is not None:
             yield sse_event(
-                "error",
+                "thread",
+                {"id": str(thread_db_id), "title": thread_title or "New Research Run"},
+            )
+
+        if not get_settings().groq_configured:
+            err_msg = (
                 "Configuration Error: GROQ_API_KEY is not configured in backend/.env.\n\n"
                 "To fix this:\n"
                 "1. Open 'backend/.env'\n"
                 "2. Add your Groq API key: GROQ_API_KEY=gsk_...\n"
-                "3. Restart the backend server.",
+                "3. Restart the backend server."
             )
+            await persist_assistant_outcome(
+                user_id=user_id,
+                thread_db_id=thread_db_id,
+                is_demo=is_demo,
+                endpoint=endpoint,
+                content=err_msg,
+                status="error",
+                tool_updates=tool_updates,
+                doc_count=doc_count,
+                ocr_pages=ocr_pages,
+            )
+            yield sse_event("error", err_msg)
             yield sse_event("done")
             return
 
+        history_context = format_conversation_history(history, summary=thread_summary)
+
         if documents:
-            yield sse_event("status", f"Analyzing {len(documents)} submitted document(s)…")
+            yield _emit_status(f"Analyzing {len(documents)} submitted document(s)…")
 
-        yield sse_event("status", "Classifying query…")
-        classification = await classify_query(query)
-        yield sse_event(
-            "classification",
-            {
-                "intent": classification.intent,
-                "complexity": classification.complexity,
-                "needs_tools": True if documents else classification.needs_tools,
-            },
-        )
+        yield _emit_status("Classifying query…")
+        classification = await classify_query(query, history_context=history_context)
+        classification_data = {
+            "intent": classification.intent,
+            "complexity": classification.complexity,
+            "needs_tools": True if documents else classification.needs_tools,
+        }
+        yield sse_event("classification", classification_data)
 
-        yield sse_event("status", "Starting research…")
+        yield _emit_status("Starting research…")
 
         if documents or classification.needs_tools:
             research_transcript, research_events = await run_research_agent(
-                classification, thread_id, documents=documents
+                classification,
+                thread_id,
+                documents=documents,
+                history_context=history_context,
             )
             for event in research_events:
+                try:
+                    parsed = json.loads(event.removeprefix("data: ").strip())
+                    if parsed.get("type") == "status" and parsed.get("content") not in tool_updates:
+                        tool_updates.append(parsed["content"])
+                except Exception:
+                    pass
                 yield event
         else:
-            yield sse_event("status", "Generating direct response…")
+            yield _emit_status("Generating direct response…")
+            direct_prompt = (
+                f"{history_context}\n\n[Current Query]\n{classification.original_query}"
+                if history_context
+                else classification.original_query
+            )
             response = await research_model.ainvoke(
                 [
                     SystemMessage(content=DIRECT_ANSWER_PROMPT),
-                    HumanMessage(content=classification.original_query),
+                    HumanMessage(content=direct_prompt),
                 ]
             )
             research_transcript = content_to_text(response.content)
-            yield sse_event("status", "Direct response generated")
+            yield _emit_status("Direct response generated")
 
         if not research_transcript.strip():
             logger.warning("Research returned empty transcript — falling back to direct model knowledge.")
-            yield sse_event("status", "Tokens/context limit reached — generating direct response…")
+            yield _emit_status("Tokens/context limit reached — generating direct response…")
             fallback_model = classifier_model if classifier_model else research_model
+            fallback_prompt = (
+                f"{history_context}\n\nPlease answer this inquiry clearly and thoroughly:\n{query}"
+                if history_context
+                else f"Please answer this inquiry clearly and thoroughly:\n{query}"
+            )
             response = await fallback_model.ainvoke(
                 [
                     SystemMessage(content=DIRECT_ANSWER_PROMPT),
-                    HumanMessage(content=f"Please answer this inquiry clearly and thoroughly:\n{query}"),
+                    HumanMessage(content=fallback_prompt),
                 ]
             )
             research_transcript = content_to_text(response.content)
@@ -403,18 +575,45 @@ async def stream_user_query(
         if not research_transcript.strip():
             raise ValueError("Research returned no findings even after fallback.")
 
-        yield sse_event("status", "Synthesizing final report…")
+        yield _emit_status("Synthesizing final report…")
         report = await synthesize_response(
             original_query=classification.original_query,
             research_transcript=research_transcript,
         )
+        report_dict = report.model_dump(mode="json")
 
-        yield sse_event("result", report.model_dump(mode="json"))
+        await persist_assistant_outcome(
+            user_id=user_id,
+            thread_db_id=thread_db_id,
+            is_demo=is_demo,
+            endpoint=endpoint,
+            content=format_report_markdown(report),
+            status="completed",
+            report_json=report_dict,
+            classification_json=classification_data,
+            tool_updates=tool_updates,
+            doc_count=doc_count,
+            ocr_pages=ocr_pages,
+        )
+
+        yield sse_event("result", report_dict)
         yield sse_event("done")
 
     except Exception as exc:
         logger.exception("Failed to process query: %s", query)
         friendly_error = format_error_message(exc)
+        await persist_assistant_outcome(
+            user_id=user_id,
+            thread_db_id=thread_db_id,
+            is_demo=is_demo,
+            endpoint=endpoint,
+            content=friendly_error,
+            status="error",
+            classification_json=classification_data,
+            tool_updates=tool_updates,
+            doc_count=doc_count,
+            ocr_pages=ocr_pages,
+        )
         yield sse_event("error", friendly_error)
         yield sse_event("done")
 
@@ -423,9 +622,10 @@ def process_user_query(
     query: str,
     thread_id: str,
     documents: list[dict] | None = None,
+    **kwargs,
 ):
     return StreamingResponse(
-        stream_user_query(query, thread_id, documents=documents),
+        stream_user_query(query, thread_id, documents=documents, **kwargs),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
