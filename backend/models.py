@@ -1,25 +1,13 @@
 import logging
-import os
-from pathlib import Path
-from dotenv import load_dotenv
+from config import get_settings
 from langchain_groq import ChatGroq
 
 logger = logging.getLogger(__name__)
 
-current_dir = Path(__file__).resolve().parent
-backend_env = current_dir / ".env"
-root_env = current_dir.parent / ".env"
+settings = get_settings()
+groq_key = settings.groq_api_key.strip()
 
-if backend_env.exists():
-    load_dotenv(dotenv_path=backend_env)
-elif root_env.exists():
-    load_dotenv(dotenv_path=root_env)
-else:
-    load_dotenv()
-
-groq_key = os.getenv("GROQ_API_KEY", "").strip()
-
-if not groq_key:
+if not settings.groq_configured:
     logger.warning(
         "\n" + "=" * 65 + "\n"
         "[WARNING] GROQ_API_KEY is not set in backend/.env!\n"
@@ -29,10 +17,10 @@ if not groq_key:
     )
     groq_key = "MISSING_GROQ_API_KEY"
 
-DEFAULT_GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-CLASSIFIER_MODEL_NAME = os.getenv("GROQ_CLASSIFIER_MODEL", "openai/gpt-oss-20b")
-RESEARCH_MODEL_NAME = os.getenv("GROQ_RESEARCH_MODEL", DEFAULT_GROQ_MODEL)
-SYNTHESIZER_MODEL_NAME = os.getenv("GROQ_SYNTHESIZER_MODEL", DEFAULT_GROQ_MODEL)
+DEFAULT_GROQ_MODEL = settings.groq_model
+CLASSIFIER_MODEL_NAME = settings.groq_classifier_model
+RESEARCH_MODEL_NAME = settings.resolved_research_model
+SYNTHESIZER_MODEL_NAME = settings.groq_synthesizer_model
 
 classifier_model = ChatGroq(model=CLASSIFIER_MODEL_NAME, api_key=groq_key, temperature=0.0)
 research_model = ChatGroq(model=RESEARCH_MODEL_NAME, api_key=groq_key, temperature=0.2)
