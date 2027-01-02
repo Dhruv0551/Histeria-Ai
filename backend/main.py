@@ -9,10 +9,11 @@ from db_models import Attachment, Message, Thread, User
 from doc_extractor import (
     MAX_FILES,
     MAX_FILE_SIZE_BYTES,
+    count_pdf_pages,
     extract_document,
     validate_upload_metadata,
 )
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from models import (
@@ -20,9 +21,17 @@ from models import (
     RESEARCH_MODEL_NAME,
     SYNTHESIZER_MODEL_NAME,
 )
+from rate_limiter import (
+    attach_demo_cookie,
+    check_and_reserve_demo,
+    check_and_reserve_user,
+    get_client_ip,
+    resolve_demo_identity,
+)
 from redis_client import check_redis_connection, close_redis
 from routes_auth import router as auth_router
 from routes_threads import generate_thread_title, get_owned_thread, router as threads_router
+from routes_usage import router as usage_router
 from schemas import Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -75,6 +84,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(threads_router)
+app.include_router(usage_router)
 
 
 async def _prepare_persisted_turn(
@@ -180,6 +190,7 @@ async def health_ready():
 @app.post("/query")
 async def processQuery(
     request: Query,
+    http_request: Request,
     current_user: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -187,33 +198,57 @@ async def processQuery(
     if not clean_query:
         raise HTTPException(status_code=400, detail="A query prompt is required.")
 
-    if current_user is not None:
-        thread, history = await _prepare_persisted_turn(
-            db, current_user, request.thread_id, clean_query
+    max_chars = settings.user_max_prompt_chars if current_user else settings.demo_max_prompt_chars
+    if len(clean_query) > max_chars:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Query exceeds the {max_chars:,}-character limit.",
         )
+
+    if current_user is not None:
+        reservation = await check_and_reserve_user(current_user.id, has_docs=False)
+        try:
+            thread, history = await _prepare_persisted_turn(
+                db, current_user, request.thread_id, clean_query
+            )
+        except Exception:
+            await reservation.refund()
+            await reservation.release()
+            raise
+
         return process_user_query(
             clean_query,
             str(thread.id),
             history=history,
             thread_summary=thread.summary,
+            summary_message_count=thread.summary_message_count,
             user_id=current_user.id,
             thread_db_id=thread.id,
             thread_title=thread.title,
             is_demo=False,
             endpoint="/query",
+            request=http_request,
+            rate_reservation=reservation,
         )
 
+    demo_id, signed_cookie = resolve_demo_identity(http_request)
+    reservation = await check_and_reserve_demo(demo_id, get_client_ip(http_request))
     thread_id = request.thread_id or str(uuid.uuid4())
-    return process_user_query(
+    response = process_user_query(
         clean_query,
         thread_id,
         is_demo=True,
         endpoint="/query",
+        request=http_request,
+        rate_reservation=reservation,
     )
+    attach_demo_cookie(response, signed_cookie)
+    return response
 
 
 @app.post("/query-with-docs")
 async def processQueryWithDocs(
+    http_request: Request,
     query: str = Form(...),
     thread_id: str | None = Form(None),
     files: list[UploadFile] = File(default=[]),
@@ -227,36 +262,65 @@ async def processQueryWithDocs(
             detail="A prompt is required even when documents are attached.",
         )
 
+    if len(clean_query) > settings.user_max_prompt_chars:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Query exceeds the {settings.user_max_prompt_chars:,}-character limit.",
+        )
+
     if len(files) > MAX_FILES:
         raise HTTPException(
             status_code=400,
             detail=f"You can submit up to {MAX_FILES} documents at once.",
         )
 
-    extracted_docs = []
+    # Validate file metadata, size, and total PDF page count BEFORE running OCR or charging quota
+    pending_uploads: list[tuple[str, str | None, bytes]] = []
+    total_pdf_pages = 0
     for upload in files:
         try:
-            validate_upload_metadata(upload.filename or "", upload.size)
+            ext = validate_upload_metadata(upload.filename or "", upload.size)
             data = await upload.read()
             if len(data) > MAX_FILE_SIZE_BYTES:
                 raise ValueError(
                     f"File '{upload.filename}' exceeds the 10MB size limit."
                 )
-            doc = await extract_document(upload.filename or "", data)
-            doc["mime_type"] = upload.content_type
-            extracted_docs.append(doc)
+            if ext == ".pdf":
+                total_pdf_pages += count_pdf_pages(data)
+                if total_pdf_pages > settings.max_total_pdf_pages:
+                    raise ValueError(
+                        f"Attached PDFs exceed the {settings.max_total_pdf_pages}-page total limit."
+                    )
+            pending_uploads.append((upload.filename or "", upload.content_type, data))
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         finally:
             await upload.close()
 
-    thread, history = await _prepare_persisted_turn(
-        db,
-        current_user,
-        thread_id,
-        clean_query,
-        extracted_docs=extracted_docs or None,
-    )
+    reservation = await check_and_reserve_user(current_user.id, has_docs=bool(pending_uploads))
+    try:
+        extracted_docs = []
+        for filename, content_type, data in pending_uploads:
+            doc = await extract_document(filename, data)
+            doc["mime_type"] = content_type
+            extracted_docs.append(doc)
+
+        thread, history = await _prepare_persisted_turn(
+            db,
+            current_user,
+            thread_id,
+            clean_query,
+            extracted_docs=extracted_docs or None,
+        )
+    except ValueError as exc:
+        await reservation.refund()
+        await reservation.release()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception:
+        await reservation.refund()
+        await reservation.release()
+        raise
+
     total_ocr_pages = sum(int(doc.get("ocr_pages") or 0) for doc in extracted_docs)
     return process_user_query(
         clean_query,
@@ -264,6 +328,7 @@ async def processQueryWithDocs(
         documents=extracted_docs or None,
         history=history,
         thread_summary=thread.summary,
+        summary_message_count=thread.summary_message_count,
         user_id=current_user.id,
         thread_db_id=thread.id,
         thread_title=thread.title,
@@ -271,6 +336,8 @@ async def processQueryWithDocs(
         endpoint="/query-with-docs",
         doc_count=len(extracted_docs),
         ocr_pages=total_ocr_pages,
+        request=http_request,
+        rate_reservation=reservation,
     )
 
 
