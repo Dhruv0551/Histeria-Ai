@@ -21,6 +21,14 @@ VISION_MODEL_NAME = os.getenv(
 )
 
 
+def count_pdf_pages(data: bytes) -> int:
+    pdf_doc = pymupdf.open(stream=data, filetype="pdf")
+    try:
+        return len(pdf_doc)
+    finally:
+        pdf_doc.close()
+
+
 def validate_upload_metadata(filename: str, size_bytes: int | None = None) -> str:
     clean_name = (filename or "").strip()
     if not clean_name:
