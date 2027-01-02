@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
 import logging
-import os
 import uuid
+from config import get_settings
 from controllers import process_user_query
+from database import check_database_connection, close_database
 from doc_extractor import (
     MAX_FILES,
     MAX_FILE_SIZE_BYTES,
@@ -11,25 +12,25 @@ from doc_extractor import (
 )
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from models import (
     CLASSIFIER_MODEL_NAME,
     RESEARCH_MODEL_NAME,
     SYNTHESIZER_MODEL_NAME,
 )
+from redis_client import check_redis_connection, close_redis
 from schemas import Query
 
 logger = logging.getLogger("histeria-backend")
+settings = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    groq_key = os.getenv("GROQ_API_KEY", "").strip()
-    tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
-
     missing = []
-    if not groq_key or groq_key == "MISSING_GROQ_API_KEY":
+    if not settings.groq_configured:
         missing.append("GROQ_API_KEY")
-    if not tavily_key:
+    if not settings.tavily_configured:
         missing.append("TAVILY_API_KEY")
 
     if missing:
@@ -43,34 +44,24 @@ async def lifespan(app: FastAPI):
         )
     else:
         logger.info(
-            f"[BOOT] Environment ready. Models: Classifier={CLASSIFIER_MODEL_NAME}, Research={RESEARCH_MODEL_NAME}, Synthesizer={SYNTHESIZER_MODEL_NAME}"
+            "[BOOT] Environment ready (%s). Models: Classifier=%s, Research=%s, Synthesizer=%s",
+            settings.app_env,
+            CLASSIFIER_MODEL_NAME,
+            RESEARCH_MODEL_NAME,
+            SYNTHESIZER_MODEL_NAME,
         )
+
     yield
 
+    await close_redis()
+    await close_database()
 
-app = FastAPI(lifespan=lifespan)
 
-raw_origins = os.getenv("ALLOWED_ORIGINS", "")
-allowed_origins = [
-    "https://histeria-ai.vercel.app",
-    "https://histeria-ai.onrender.com",
-    "http://localhost:5173",
-    "http://localhost:3000",
-    "http://127.0.0.1:5173",
-    "http://localhost:8000",
-]
-if raw_origins.strip():
-    for item in raw_origins.split(","):
-        cleaned = item.strip().rstrip("/")
-        if cleaned and cleaned not in allowed_origins:
-            allowed_origins.append(cleaned)
-
-# Support origins both with and without trailing slash
-cors_origins = list({origin.rstrip("/") for origin in allowed_origins} | {f"{origin.rstrip('/')}/" for origin in allowed_origins})
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=cors_origins,
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -79,17 +70,14 @@ app.add_middleware(
 
 @app.api_route("/", methods=["GET", "HEAD"])
 def default():
-    groq_configured = bool(
-        os.getenv("GROQ_API_KEY")
-        and os.getenv("GROQ_API_KEY") != "MISSING_GROQ_API_KEY"
-    )
-    tavily_configured = bool(os.getenv("TAVILY_API_KEY"))
     return {
-        "service": "Histeria-AI Backend",
-        "status": "ok" if groq_configured else "degraded",
+        "service": settings.app_name,
+        "status": "ok" if settings.groq_configured else "degraded",
         "env": {
-            "groq_configured": groq_configured,
-            "tavily_configured": tavily_configured,
+            "mode": settings.app_env,
+            "groq_configured": settings.groq_configured,
+            "tavily_configured": settings.tavily_configured,
+            "supabase_configured": settings.supabase_configured,
         },
         "models": {
             "classifier": CLASSIFIER_MODEL_NAME,
@@ -97,6 +85,29 @@ def default():
             "synthesizer": SYNTHESIZER_MODEL_NAME,
         },
     }
+
+
+@app.get("/health/live")
+def health_live():
+    return {"status": "ok", "service": settings.app_name}
+
+
+@app.get("/health/ready")
+async def health_ready():
+    db_status = await check_database_connection()
+    redis_status = await check_redis_connection()
+    ready = db_status["ok"] and redis_status["ok"]
+    payload = {
+        "status": "ready" if ready else "degraded",
+        "checks": {
+            "database": db_status,
+            "redis": redis_status,
+            "groq_configured": settings.groq_configured,
+            "tavily_configured": settings.tavily_configured,
+            "supabase_configured": settings.supabase_configured,
+        },
+    }
+    return JSONResponse(status_code=200 if ready else 503, content=payload)
 
 
 @app.post("/query")
@@ -150,5 +161,4 @@ async def processQueryWithDocs(
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.getenv("PORT", 8000))
-    uvicorn.run("main:app", host="0.0.0.0", port=port)
+    uvicorn.run("main:app", host="0.0.0.0", port=settings.port)
