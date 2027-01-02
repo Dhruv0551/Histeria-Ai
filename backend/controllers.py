@@ -3,9 +3,17 @@ import logging
 import uuid
 from datetime import datetime, timezone
 from config import get_settings
+from context_budget import (
+    FINDINGS_MAX_TOKENS,
+    TokenTracker,
+    build_history_window,
+    maybe_update_thread_summary,
+    truncate_to_token_budget,
+)
 from database import get_session_factory
 from db_models import Message, Thread, UsageEvent
 from doc_extractor import format_documents_context
+from fastapi import Request
 from fastapi.responses import StreamingResponse
 from langchain.agents import create_agent
 from langchain.messages import HumanMessage, SystemMessage
@@ -26,9 +34,10 @@ from prompts import (
     RESEARCH_AGENT_PROMPT,
 )
 from pydantic import ValidationError
+from rate_limiter import RateLimitReservation
 from schemas import QueryClassification, ResponseFormat
 from sqlalchemy import update
-from tools import Tools
+from tools import Tools, get_search_calls_used, reset_search_budget
 
 logger = logging.getLogger(__name__)
 
@@ -98,9 +107,8 @@ def extract_findings(messages) -> str:
         parts.extend(ai_parts)
 
     joined = "\n\n".join(parts)
-    if len(joined) > 8000:
-        joined = joined[:3000] + "\n\n[...]\n\n" + joined[-5000:]
-    return joined
+    bounded, _ = truncate_to_token_budget(joined, FINDINGS_MAX_TOKENS, mode="head_tail")
+    return bounded
 
 
 def build_research_transcript(messages) -> str:
@@ -187,6 +195,11 @@ async def persist_assistant_outcome(
     tool_updates: list[str] | None = None,
     doc_count: int = 0,
     ocr_pages: int = 0,
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    total_tokens: int = 0,
+    search_calls: int = 0,
+    subject_key: str | None = None,
 ) -> None:
     if thread_db_id is None and user_id is None:
         return
@@ -202,6 +215,7 @@ async def persist_assistant_outcome(
                         report_json=report_json,
                         classification_json=classification_json,
                         tool_updates_json=tool_updates or [],
+                        token_count=total_tokens,
                         status=status,
                     )
                 )
@@ -211,17 +225,22 @@ async def persist_assistant_outcome(
                     .values(updated_at=datetime.now(timezone.utc))
                 )
 
+            resolved_subject = subject_key or (f"user:{user_id}" if user_id else "demo:anonymous")
             db.add(
                 UsageEvent(
                     user_id=user_id,
                     thread_id=thread_db_id,
-                    subject_key=f"user:{user_id}" if user_id else "demo:anonymous",
+                    subject_key=resolved_subject,
                     is_demo=is_demo,
                     endpoint=endpoint,
                     model=RESEARCH_MODEL_NAME,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    search_calls=search_calls,
                     doc_count=doc_count,
                     ocr_pages=ocr_pages,
-                    status="completed" if status == "completed" else "failed",
+                    status="completed" if status == "completed" else ("refunded" if status == "aborted" else "failed"),
                 )
             )
             await db.commit()
@@ -229,7 +248,11 @@ async def persist_assistant_outcome(
         logger.warning("Failed to persist assistant outcome: %s", db_exc)
 
 
-async def classify_query(query: str, history_context: str = "") -> QueryClassification:
+async def classify_query(
+    query: str,
+    history_context: str = "",
+    tracker: TokenTracker | None = None,
+) -> QueryClassification:
     user_prompt = f"{history_context}\n\n[Current Query]\n{query}" if history_context else query
     response = await classifier.ainvoke(
         [
@@ -238,6 +261,8 @@ async def classify_query(query: str, history_context: str = "") -> QueryClassifi
         ]
     )
     raw = content_to_text(response.content)
+    if tracker is not None:
+        tracker.record_response(response, fallback_input=user_prompt, fallback_output=raw)
     try:
         data = json.loads(raw)
         data.setdefault("original_query", query)
@@ -345,7 +370,11 @@ def parse_json_safely(raw: str) -> dict:
         raise
 
 
-async def synthesize_response(original_query: str, research_transcript: str) -> ResponseFormat:
+async def synthesize_response(
+    original_query: str,
+    research_transcript: str,
+    tracker: TokenTracker | None = None,
+) -> ResponseFormat:
     synthesis_input = (
         f"[ORIGINAL USER QUERY]\n{original_query}\n\n"
         f"[RESEARCH FINDINGS]\n{research_transcript}"
@@ -358,6 +387,8 @@ async def synthesize_response(original_query: str, research_transcript: str) -> 
             ]
         )
         raw = content_to_text(response.content)
+        if tracker is not None:
+            tracker.record_response(response, fallback_input=synthesis_input, fallback_output=raw)
         data = parse_json_safely(raw)
         return ResponseFormat.model_validate(data)
     except Exception as exc:
@@ -455,6 +486,15 @@ def format_error_message(exc: Exception) -> str:
     return f"Execution Error ({type(exc).__name__}): {exc}"
 
 
+async def _is_client_disconnected(request: Request | None) -> bool:
+    if request is None:
+        return False
+    try:
+        return await request.is_disconnected()
+    except Exception:
+        return False
+
+
 async def stream_user_query(
     query: str,
     thread_id: str,
@@ -462,6 +502,7 @@ async def stream_user_query(
     *,
     history: list[dict] | None = None,
     thread_summary: str | None = None,
+    summary_message_count: int = 0,
     user_id: uuid.UUID | None = None,
     thread_db_id: uuid.UUID | None = None,
     thread_title: str | None = None,
@@ -469,9 +510,17 @@ async def stream_user_query(
     endpoint: str = "/query",
     doc_count: int = 0,
     ocr_pages: int = 0,
+    request: Request | None = None,
+    rate_reservation: RateLimitReservation | None = None,
 ):
+    settings = get_settings()
     classification_data: dict | None = None
     tool_updates: list[str] = []
+    tracker = TokenTracker()
+    completed = False
+
+    search_limit = settings.demo_max_search_calls if is_demo else settings.user_max_search_calls
+    reset_search_budget(search_limit)
 
     def _emit_status(text: str) -> str:
         if text not in tool_updates:
@@ -485,7 +534,7 @@ async def stream_user_query(
                 {"id": str(thread_db_id), "title": thread_title or "New Research Run"},
             )
 
-        if not get_settings().groq_configured:
+        if not settings.groq_configured:
             err_msg = (
                 "Configuration Error: GROQ_API_KEY is not configured in backend/.env.\n\n"
                 "To fix this:\n"
@@ -493,6 +542,8 @@ async def stream_user_query(
                 "2. Add your Groq API key: GROQ_API_KEY=gsk_...\n"
                 "3. Restart the backend server."
             )
+            if rate_reservation is not None:
+                await rate_reservation.refund()
             await persist_assistant_outcome(
                 user_id=user_id,
                 thread_db_id=thread_db_id,
@@ -503,24 +554,35 @@ async def stream_user_query(
                 tool_updates=tool_updates,
                 doc_count=doc_count,
                 ocr_pages=ocr_pages,
+                subject_key=rate_reservation.subject_key if rate_reservation else None,
             )
             yield sse_event("error", err_msg)
             yield sse_event("done")
             return
 
-        history_context = format_conversation_history(history, summary=thread_summary)
+        history_context, history_truncated, should_summarize = build_history_window(
+            history, summary=thread_summary
+        )
+        tracker.history_truncated = history_truncated
 
         if documents:
             yield _emit_status(f"Analyzing {len(documents)} submitted document(s)…")
 
         yield _emit_status("Classifying query…")
-        classification = await classify_query(query, history_context=history_context)
+        classification = await classify_query(query, history_context=history_context, tracker=tracker)
+        if is_demo and classification.complexity == "complex":
+            classification = classification.model_copy(update={"complexity": "moderate"})
+
         classification_data = {
             "intent": classification.intent,
             "complexity": classification.complexity,
             "needs_tools": True if documents else classification.needs_tools,
         }
         yield sse_event("classification", classification_data)
+
+        if await _is_client_disconnected(request):
+            logger.info("Client disconnected before research stage — cancelling run.")
+            return
 
         yield _emit_status("Starting research…")
 
@@ -553,7 +615,14 @@ async def stream_user_query(
                 ]
             )
             research_transcript = content_to_text(response.content)
+            tracker.record_response(response, fallback_input=direct_prompt, fallback_output=research_transcript)
             yield _emit_status("Direct response generated")
+
+        tracker.search_calls = get_search_calls_used()
+
+        if await _is_client_disconnected(request):
+            logger.info("Client disconnected before synthesis — cancelling run.")
+            return
 
         if not research_transcript.strip():
             logger.warning("Research returned empty transcript — falling back to direct model knowledge.")
@@ -571,6 +640,7 @@ async def stream_user_query(
                 ]
             )
             research_transcript = content_to_text(response.content)
+            tracker.record_response(response, fallback_input=fallback_prompt, fallback_output=research_transcript)
 
         if not research_transcript.strip():
             raise ValueError("Research returned no findings even after fallback.")
@@ -579,8 +649,18 @@ async def stream_user_query(
         report = await synthesize_response(
             original_query=classification.original_query,
             research_transcript=research_transcript,
+            tracker=tracker,
         )
         report_dict = report.model_dump(mode="json")
+
+        # Best-effort accounting for the agent loop if no usage metadata was captured
+        if tracker.total_tokens == 0:
+            tracker.prompt_tokens = len(research_transcript) // 4
+            tracker.completion_tokens = len(json.dumps(report_dict)) // 4
+            tracker.total_tokens = tracker.prompt_tokens + tracker.completion_tokens
+
+        if rate_reservation is not None:
+            await rate_reservation.record_tokens(tracker.total_tokens)
 
         await persist_assistant_outcome(
             user_id=user_id,
@@ -594,14 +674,42 @@ async def stream_user_query(
             tool_updates=tool_updates,
             doc_count=doc_count,
             ocr_pages=ocr_pages,
+            prompt_tokens=tracker.prompt_tokens,
+            completion_tokens=tracker.completion_tokens,
+            total_tokens=tracker.total_tokens,
+            search_calls=tracker.search_calls,
+            subject_key=rate_reservation.subject_key if rate_reservation else None,
         )
 
+        if should_summarize and thread_db_id is not None and history:
+            await maybe_update_thread_summary(
+                thread_db_id=thread_db_id,
+                history=history,
+                existing_summary=thread_summary,
+                summary_message_count=summary_message_count,
+                summarizer_model=classifier_model,
+            )
+
+        completed = True
         yield sse_event("result", report_dict)
+        yield sse_event(
+            "usage",
+            {
+                **tracker.to_dict(),
+                "search_limit": search_limit,
+                "remaining_today": rate_reservation.remaining_today if rate_reservation else None,
+                "daily_limit": rate_reservation.daily_limit if rate_reservation else None,
+                "reset_at": rate_reservation.reset_at if rate_reservation else None,
+                "is_demo": is_demo,
+            },
+        )
         yield sse_event("done")
 
     except Exception as exc:
         logger.exception("Failed to process query: %s", query)
         friendly_error = format_error_message(exc)
+        if not completed and rate_reservation is not None:
+            await rate_reservation.refund()
         await persist_assistant_outcome(
             user_id=user_id,
             thread_db_id=thread_db_id,
@@ -613,9 +721,17 @@ async def stream_user_query(
             tool_updates=tool_updates,
             doc_count=doc_count,
             ocr_pages=ocr_pages,
+            prompt_tokens=tracker.prompt_tokens,
+            completion_tokens=tracker.completion_tokens,
+            total_tokens=tracker.total_tokens,
+            search_calls=get_search_calls_used(),
+            subject_key=rate_reservation.subject_key if rate_reservation else None,
         )
         yield sse_event("error", friendly_error)
         yield sse_event("done")
+    finally:
+        if rate_reservation is not None:
+            await rate_reservation.release()
 
 
 def process_user_query(
