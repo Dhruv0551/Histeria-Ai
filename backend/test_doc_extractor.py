@@ -10,6 +10,9 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from auth import get_current_user
+from database import get_db
+from db_models import Thread, User
 from doc_extractor import (
     MAX_FILE_SIZE_BYTES,
     extract_document,
@@ -17,6 +20,7 @@ from doc_extractor import (
     validate_upload_metadata,
 )
 from main import app
+import uuid
 
 
 def make_docx_bytes(text: str, table_rows: list[list[str]] | None = None) -> bytes:
@@ -95,6 +99,33 @@ class TestDocExtractor(unittest.IsolatedAsyncioTestCase):
 class TestQueryWithDocsEndpoint(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+        self.fake_user = User(
+            id=uuid.uuid4(),
+            supabase_uid="test-uid",
+            email="tester@example.com",
+            auth_provider="email",
+            role="user",
+            is_active=True,
+        )
+        self.fake_thread = Thread(
+            id=uuid.uuid4(),
+            user_id=self.fake_user.id,
+            title="Test Docs",
+        )
+        app.dependency_overrides[get_current_user] = lambda: self.fake_user
+        app.dependency_overrides[get_db] = lambda: object()
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    def test_requires_authentication(self):
+        app.dependency_overrides.pop(get_current_user, None)
+        res = self.client.post(
+            "/query-with-docs",
+            data={"query": "Summarize"},
+            files=[("files", ("a.txt", b"hello world", "text/plain"))],
+        )
+        self.assertEqual(res.status_code, 401)
 
     def test_rejects_empty_prompt_with_docs(self):
         res = self.client.post(
@@ -138,7 +169,13 @@ class TestQueryWithDocsEndpoint(unittest.TestCase):
         self.assertIn("unsupported", res.json()["detail"].lower())
 
     def test_accepts_valid_docs_and_prompt(self):
-        with patch("main.process_user_query", return_value={"ok": True}) as mock_process:
+        with (
+            patch(
+                "main._prepare_persisted_turn",
+                new=AsyncMock(return_value=(self.fake_thread, [])),
+            ),
+            patch("main.process_user_query", return_value={"ok": True}) as mock_process,
+        ):
             res = self.client.post(
                 "/query-with-docs",
                 data={"query": "Summarize the key points"},
@@ -149,6 +186,8 @@ class TestQueryWithDocsEndpoint(unittest.TestCase):
         _, kwargs = mock_process.call_args
         self.assertEqual(len(kwargs["documents"]), 1)
         self.assertEqual(kwargs["documents"][0]["filename"], "notes.txt")
+        self.assertEqual(kwargs["user_id"], self.fake_user.id)
+        self.assertEqual(kwargs["thread_db_id"], self.fake_thread.id)
 
 
 if __name__ == "__main__":
