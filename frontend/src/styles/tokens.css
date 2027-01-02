@@ -1,0 +1,98 @@
+/* HISTERIA.AI — Tactile Machine Command Center Design Tokens */
+
+:root {
+  /* Typography */
+  --font-display: 'Chakra Petch', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Signal colors (semantic machine states) */
+  --sig-amber: #f59e0b;
+  --sig-amber-dim: rgba(245, 158, 11, 0.14);
+  --sig-amber-glow: rgba(245, 158, 11, 0.35);
+  --sig-emerald: #10b981;
+  --sig-emerald-dim: rgba(16, 185, 129, 0.14);
+  --sig-emerald-glow: rgba(16, 185, 129, 0.35);
+  --sig-cyan: #22d3ee;
+  --sig-cyan-dim: rgba(34, 211, 238, 0.12);
+  --sig-cyan-glow: rgba(34, 211, 238, 0.3);
+  --sig-red: #ef4444;
+  --sig-red-dim: rgba(239, 68, 68, 0.14);
+  --sig-red-glow: rgba(239, 68, 68, 0.35);
+
+  /* Layout metrics */
+  --rail-width: 268px;
+  --inspector-width: 288px;
+  --topbar-height: 48px;
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+}
+
+/* Default: Machined Obsidian Chassis */
+:root,
+:root[data-theme='dark'] {
+  --bg-chassis: #090c10;
+  --bg-grid: rgba(148, 163, 184, 0.055);
+  --bg-bay: #0f141c;
+  --bg-panel: #141a24;
+  --bg-panel-raised: #1a2230;
+  --bg-inset: #0b0f15;
+  --bg-hover: rgba(148, 163, 184, 0.08);
+  --bg-active: rgba(34, 211, 238, 0.1);
+
+  --border-subtle: #1f2735;
+  --border-strong: #2d384c;
+  --border-tick: #4b5c78;
+
+  --text-primary: #e6edf7;
+  --text-secondary: #9aa7bd;
+  --text-muted: #64738b;
+  --text-invert: #090c10;
+
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 30px rgba(0, 0, 0, 0.38);
+  --shadow-key: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 2px 0 rgba(0, 0, 0, 0.45);
+  --code-bg: #0c1017;
+  --code-text: #7dd3fc;
+  --scanline: rgba(34, 211, 238, 0.03);
+}
+
+/* Daylight Lab Paper Instrument Theme */
+:root[data-theme='light'] {
+  --bg-chassis: #e9e7df;
+  --bg-grid: rgba(15, 23, 42, 0.05);
+  --bg-bay: #f4f2ec;
+  --bg-panel: #faf9f5;
+  --bg-panel-raised: #ffffff;
+  --bg-inset: #efede6;
+  --bg-hover: rgba(15, 23, 42, 0.05);
+  --bg-active: rgba(14, 116, 144, 0.1);
+
+  --border-subtle: #d5d0c3;
+  --border-strong: #b8b1a0;
+  --border-tick: #787163;
+
+  --text-primary: #141923;
+  --text-secondary: #434d5e;
+  --text-muted: #6b7280;
+  --text-invert: #faf9f5;
+
+  --sig-amber: #b45309;
+  --sig-amber-dim: rgba(180, 83, 9, 0.1);
+  --sig-amber-glow: rgba(180, 83, 9, 0.25);
+  --sig-emerald: #047857;
+  --sig-emerald-dim: rgba(4, 120, 87, 0.1);
+  --sig-emerald-glow: rgba(4, 120, 87, 0.25);
+  --sig-cyan: #0e7490;
+  --sig-cyan-dim: rgba(14, 116, 144, 0.1);
+  --sig-cyan-glow: rgba(14, 116, 144, 0.22);
+  --sig-red: #b91c1c;
+  --sig-red-dim: rgba(185, 28, 28, 0.1);
+  --sig-red-glow: rgba(185, 28, 28, 0.25);
+
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 8px 24px rgba(15, 23, 42, 0.07);
+  --shadow-key: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 2px 0 rgba(15, 23, 42, 0.12);
+  --code-bg: #1e2430;
+  --code-text: #7dd3fc;
+  --scanline: rgba(14, 116, 144, 0.02);
+}
